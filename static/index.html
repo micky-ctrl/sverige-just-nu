@@ -90,7 +90,7 @@
       -webkit-appearance: none;
       appearance: none;
       width: 100%;
-      height: 6px;
+      height: 5px;
       background: #1e293b;
       border-radius: 999px;
       outline: none;
@@ -100,8 +100,8 @@
     input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 18px;
-      height: 18px;
+      width: 15px;
+      height: 15px;
       border-radius: 50%;
       background: #22d3ee;
       cursor: pointer;
@@ -120,10 +120,10 @@
       box-shadow: 0 0 10px rgba(245, 158, 11, 0.6);
     }
 
-    /* Diskret scrollbar för mindre fönster */
+    /* Diskret scrollbar */
     ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
+      width: 5px;
+      height: 5px;
     }
     ::-webkit-scrollbar-track {
       background: #090d16;
@@ -152,24 +152,24 @@
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col justify-between selection:bg-cyan-500/30 selection:text-cyan-200">
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col justify-between selection:bg-cyan-500/30 selection:text-cyan-200">
 
   <!-- TOPP- OCH STATUSLIST (HEADER) -->
-  <header class="glass-panel border-x-0 border-t-0 sticky top-0 z-30 px-4 py-2.5 lg:px-6">
-    <div class="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-3">
+  <header class="glass-panel border-x-0 border-t-0 shrink-0 sticky top-0 z-30 px-3 py-1.5 lg:px-5">
+    <div class="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-2">
       
       <!-- Vänster: Titel, LIVE/SIMULATOR-statusbadge & lägesväxlare -->
-      <div class="flex items-center gap-3.5">
+      <div class="flex items-center gap-3">
         <div class="relative group">
           <button
             id="mode-toggle-header"
             onclick="toggleDataMode()"
             title="Klicka för att växla mellan skarp API-data (/api/grid) och interaktivt simulatorläge"
-            class="flex items-center gap-2.5 bg-amber-500/15 border border-amber-500/45 hover:border-amber-400 px-3 py-1.5 rounded-full transition-all cursor-pointer"
+            class="flex items-center gap-2 bg-amber-500/15 border border-amber-500/45 hover:border-amber-400 px-2.5 py-1 rounded-full transition-all cursor-pointer"
           >
-            <span id="mode-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 sim-dot inline-block"></span>
-            <span id="mode-badge-text" class="text-[11px] sm:text-xs font-extrabold tracking-wider text-amber-300 uppercase">SIMULATORLÄGE</span>
-            <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/70 text-slate-300 border border-slate-700/80 font-mono-tech">Växla</span>
+            <span id="mode-dot" class="w-2 h-2 rounded-full bg-amber-400 sim-dot inline-block"></span>
+            <span id="mode-badge-text" class="text-[11px] font-extrabold tracking-wider text-amber-300 uppercase">SIMULATORLÄGE</span>
+            <span class="text-[10px] px-1.5 py-0.2 rounded bg-slate-950/70 text-slate-300 border border-slate-700/80 font-mono-tech">Växla</span>
           </button>
 
           <!-- Tooltip / detaljpop-up vid hovring eller fokus på status-badgen -->
@@ -203,124 +203,124 @@
 
         <div>
           <div class="flex items-center gap-2">
-            <h1 class="text-base sm:text-lg lg:text-xl font-extrabold tracking-tight text-white">
+            <h1 class="text-sm sm:text-base lg:text-lg font-extrabold tracking-tight text-white leading-none">
               SVERIGE JUST NU
             </h1>
             <span class="hidden sm:inline-block text-slate-500 font-light">|</span>
-            <span class="hidden sm:inline-block text-xs sm:text-sm font-medium text-cyan-400 tracking-wide">
+            <span class="hidden sm:inline-block text-xs font-medium text-cyan-400 tracking-wide">
               Kraftsystemet i realtid
             </span>
           </div>
-          <p id="header-subline" class="text-[11px] text-slate-400 hidden md:block">
+          <p id="header-subline" class="text-[10px] text-slate-400 hidden xl:block leading-tight mt-0.5">
             Synkront nordiskt elnät • Elområden SE1–SE4 • Utlandsförbindelser &amp; systemfrekvens
           </p>
         </div>
       </div>
 
       <!-- Mitten: Nyckeltal i realtid -->
-      <div class="flex flex-wrap items-center gap-2 sm:gap-4 lg:gap-6">
+      <div class="flex flex-wrap items-center gap-2 lg:gap-3">
         <!-- Produktion -->
-        <div class="bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-xl">
-          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Produktion</div>
-          <div class="font-mono-tech text-sm sm:text-base font-bold text-emerald-400" id="hdr-prod">20 050 MW</div>
+        <div class="bg-slate-900/80 border border-slate-800 px-2.5 py-1 rounded-lg">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none mb-0.5">Produktion</div>
+          <div class="font-mono-tech text-xs sm:text-sm font-bold text-emerald-400 leading-tight" id="hdr-prod">20 050 MW</div>
         </div>
 
         <!-- Förbrukning -->
-        <div class="bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-xl">
-          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Förbrukning</div>
-          <div class="font-mono-tech text-sm sm:text-base font-bold text-sky-300" id="hdr-cons">16 800 MW</div>
+        <div class="bg-slate-900/80 border border-slate-800 px-2.5 py-1 rounded-lg">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none mb-0.5">Förbrukning</div>
+          <div class="font-mono-tech text-xs sm:text-sm font-bold text-sky-300 leading-tight" id="hdr-cons">16 800 MW</div>
         </div>
 
         <!-- Nettoexport / Import -->
-        <div class="bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-xl">
-          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold" id="hdr-net-label">Nettoexport</div>
-          <div class="font-mono-tech text-sm sm:text-base font-bold text-cyan-400" id="hdr-net">+3 250 MW</div>
+        <div class="bg-slate-900/80 border border-slate-800 px-2.5 py-1 rounded-lg">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none mb-0.5" id="hdr-net-label">Nettoexport</div>
+          <div class="font-mono-tech text-xs sm:text-sm font-bold text-cyan-400 leading-tight" id="hdr-net">+3 250 MW</div>
         </div>
 
         <!-- Snittpris per kWh (Sverige SE1-SE4) -->
-        <div class="bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-xl" title="Genomsnittligt Nord Pool-spotpris (exkl. moms & nätavgift) över SE1–SE4">
-          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Snittpris (SE)</div>
-          <div class="font-mono-tech text-sm sm:text-base font-bold text-violet-300" id="hdr-price">50,4 öre/kWh</div>
+        <div class="bg-slate-900/80 border border-slate-800 px-2.5 py-1 rounded-lg" title="Genomsnittligt Nord Pool-spotpris (exkl. moms & nätavgift) över SE1–SE4">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none mb-0.5">Snittpris (SE)</div>
+          <div class="font-mono-tech text-xs sm:text-sm font-bold text-violet-300 leading-tight" id="hdr-price">50,4 öre/kWh</div>
         </div>
 
         <!-- Systemfrekvens -->
-        <div id="hdr-freq-box" class="bg-slate-900/90 border border-emerald-500/40 px-3.5 py-1.5 rounded-xl transition-colors duration-300">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Frekvens</span>
-            <span id="hdr-freq-badge" class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300">0,0 mHz</span>
+        <div id="hdr-freq-box" class="bg-slate-900/90 border border-emerald-500/40 px-3 py-1 rounded-lg transition-colors duration-300">
+          <div class="flex items-center justify-between gap-2 leading-none mb-0.5">
+            <span class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Frekvens</span>
+            <span id="hdr-freq-badge" class="text-[9px] font-bold px-1 rounded bg-emerald-500/20 text-emerald-300">0,0 mHz</span>
           </div>
-          <div class="font-mono-tech text-base sm:text-lg font-extrabold text-emerald-400 leading-tight" id="hdr-freq">50,000 Hz</div>
+          <div class="font-mono-tech text-sm sm:text-base font-extrabold text-emerald-400 leading-none" id="hdr-freq">50,000 Hz</div>
         </div>
       </div>
 
       <!-- Höger: Svensk realtidsklocka & Ljudknapp -->
-      <div class="flex items-center gap-3">
-        <button id="btn-audio-top" onclick="toggleAudio()" class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer bg-slate-900/90 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/15">
-          <svg id="icon-audio-off" class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <div class="flex items-center gap-2.5">
+        <button id="btn-audio-top" onclick="toggleAudio()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-slate-900/90 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/15">
+          <svg id="icon-audio-off" class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
           </svg>
-          <svg id="icon-audio-on" class="w-4 h-4 text-cyan-400 hidden animate-pulse" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <svg id="icon-audio-on" class="w-3.5 h-3.5 text-cyan-400 hidden animate-pulse" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
           </svg>
           <span id="audio-top-label">Nätmusik: AV</span>
         </button>
 
-        <div class="text-right hidden sm:block">
-          <div class="font-mono-tech text-sm lg:text-base font-bold text-white" id="swedish-clock">--:--:--</div>
-          <div class="text-[10px] text-slate-400 uppercase tracking-wider" id="swedish-date">SVENSK TID (CET)</div>
+        <div class="text-right hidden sm:block leading-tight">
+          <div class="font-mono-tech text-xs lg:text-sm font-bold text-white" id="swedish-clock">--:--:--</div>
+          <div class="text-[9px] text-slate-400 uppercase tracking-wider" id="swedish-date">SVENSK TID (CET)</div>
         </div>
       </div>
 
     </div>
   </header>
 
-  <!-- HUVUDINNEHÅLL: 3-KOLUMNS KONTROLLRUMSLAYOUT -->
-  <main class="flex-1 max-w-[1920px] w-full mx-auto p-3 lg:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+  <!-- HUVUDINNEHÅLL: 3-KOLUMNS KONTROLLRUMSLAYOUT (Anpassad till 100vh på desktop) -->
+  <main class="flex-1 min-h-0 max-w-[1920px] w-full mx-auto p-2 lg:p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
 
     <!-- VÄNSTERPANEL: ELPRODUKTION, FÖRBRUKNING & ELOMRÅDEN (3 kolumner på desktop) -->
-    <section class="lg:col-span-3 flex flex-col gap-3.5 order-2 lg:order-1">
+    <section class="lg:col-span-3 min-h-0 flex flex-col gap-2.5 order-2 lg:order-1">
       
       <!-- Panel 1: Elproduktion per kraftslag -->
-      <div class="glass-panel rounded-2xl p-4 flex flex-col gap-3">
-        <div class="flex items-center justify-between border-b border-slate-800/90 pb-2.5">
+      <div class="glass-panel rounded-xl p-3 flex flex-col gap-2 shrink-0">
+        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1.5">
           <div>
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Elproduktion per kraftslag</h2>
-            <p class="text-[11px] text-slate-400">Realtidsfördelning i Sverige</p>
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Elproduktion per kraftslag</h2>
+            <p class="text-[10px] text-slate-400 leading-tight">Realtidsfördelning i Sverige</p>
           </div>
-          <div class="text-right">
-            <span class="text-[10px] uppercase tracking-wider text-emerald-400 font-semibold block">Fossilfri andel</span>
-            <span class="font-mono-tech text-sm font-bold text-emerald-300" id="fossil-free-pct">93,0 %</span>
+          <div class="text-right leading-tight">
+            <span class="text-[9px] uppercase tracking-wider text-emerald-400 font-semibold block">Fossilfri andel</span>
+            <span class="font-mono-tech text-xs font-bold text-emerald-300" id="fossil-free-pct">93,0 %</span>
           </div>
         </div>
 
         <!-- Kraftslagsstaplar -->
-        <div id="generation-bars" class="flex flex-col gap-3">
+        <div id="generation-bars" class="flex flex-col gap-2">
           <!-- Genereras dynamiskt via JS -->
         </div>
 
         <!-- Total balansindikator -->
-        <div class="mt-1 pt-2.5 border-t border-slate-800/90 flex items-center justify-between text-xs">
+        <div class="pt-1.5 border-t border-slate-800/90 flex items-center justify-between text-[11px]">
           <span class="text-slate-400">Utbyte med utlandet:</span>
           <span id="panel-exchange-summary" class="font-mono-tech font-semibold text-cyan-400">Export 3 250 MW</span>
         </div>
       </div>
 
       <!-- Panel 2: Elområden SE1–SE4 -->
-      <div class="glass-panel rounded-2xl p-4 flex-1 flex flex-col justify-between gap-3">
-        <div class="flex items-center justify-between border-b border-slate-800/90 pb-2">
+      <div class="glass-panel rounded-xl p-3 flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1.5 shrink-0">
           <div>
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Elområden (SE1 – SE4)</h2>
-            <p class="text-[11px] text-slate-400">Klicka på ett område för detaljvy</p>
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Elområden (SE1 – SE4)</h2>
+            <p class="text-[10px] text-slate-400 leading-tight">Klicka på ett område för detaljvy</p>
           </div>
-          <span class="text-[10px] font-mono-tech text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded">MW</span>
+          <span class="text-[9px] font-mono-tech text-slate-400 bg-slate-800/80 px-1.5 py-0.5 rounded">MW</span>
         </div>
 
-        <div id="bidding-zones-list" class="flex flex-col gap-2.5">
+        <div id="bidding-zones-list" class="flex flex-col gap-1.5 my-auto">
           <!-- SE1-SE4 kort genereras via JS -->
         </div>
 
         <!-- Intern överföring Norr -> Söder -->
-        <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-2.5 text-[11px]">
+        <div class="bg-slate-900/75 border border-slate-800 rounded-lg p-2 text-[10px] shrink-0">
           <div class="flex items-center justify-between text-slate-400 mb-1">
             <span>Överföring Norr → Söder (Snitt 2)</span>
             <span class="font-mono-tech font-bold text-cyan-300" id="snitt2-flow">5 420 MW</span>
@@ -328,7 +328,7 @@
           <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
             <div id="snitt2-bar" class="bg-gradient-to-r from-emerald-400 to-cyan-400 h-full rounded-full transition-all duration-500" style="width: 74%"></div>
           </div>
-          <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+          <div class="flex justify-between text-[9px] text-slate-500 mt-0.5">
             <span>Kapacitet: 7 300 MW</span>
             <span id="snitt2-pct">74 % utnyttjad</span>
           </div>
@@ -338,77 +338,77 @@
     </section>
 
     <!-- MITTENPANEL: INTERAKTIV SVERIGEKARTA & KRAFTFLÖDEN (6 kolumner på desktop) -->
-    <section class="lg:col-span-6 flex flex-col gap-3 order-1 lg:order-2">
-      <div class="glass-panel rounded-2xl p-3 sm:p-4 flex-1 flex flex-col relative overflow-hidden min-h-[540px] lg:min-h-[640px]">
+    <section class="lg:col-span-6 min-h-0 flex flex-col order-1 lg:order-2">
+      <div class="glass-panel rounded-xl p-2.5 sm:p-3 flex-1 min-h-0 flex flex-col relative overflow-hidden">
         
         <!-- Kartans toppkontroller -->
-        <div class="flex flex-wrap items-center justify-between gap-2 z-10 mb-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 z-10 mb-1.5 shrink-0">
           <div class="flex items-center gap-2">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Kraftflödeskarta</span>
-            <span class="text-[11px] text-slate-400 hidden sm:inline">• Klicka på elområde eller kraftverk</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-200">Kraftflödeskarta</span>
+            <span class="text-[10px] text-slate-400 hidden sm:inline">• Klicka på elområde eller kraftverk</span>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5">
             <!-- Väderlager-knapp -->
-            <button id="btn-weather-toggle" onclick="toggleWeatherLayer()" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 hover:bg-cyan-500/30 transition cursor-pointer">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <button id="btn-weather-toggle" onclick="toggleWeatherLayer()" class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 hover:bg-cyan-500/30 transition cursor-pointer">
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/>
               </svg>
               <span id="weather-toggle-text">Väderlager: PÅ</span>
             </button>
 
             <!-- Återställ val -->
-            <button onclick="selectEntity(null)" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 border border-slate-700 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
+            <button onclick="selectEntity(null)" class="px-2 py-0.5 rounded-lg text-[11px] font-medium bg-slate-800/90 border border-slate-700 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
               Hela Sverige
             </button>
           </div>
         </div>
 
         <!-- Canvas-container för interaktiv Sverigekarta -->
-        <div id="map-container" class="relative flex-1 w-full h-full min-h-[460px] rounded-xl bg-[#050811]/90 border border-slate-800/80 overflow-hidden select-none">
+        <div id="map-container" class="relative flex-1 min-h-[380px] lg:min-h-0 w-full rounded-xl bg-[#050811]/90 border border-slate-800/80 overflow-hidden select-none">
           <canvas id="sweden-map-canvas" class="w-full h-full block cursor-crosshair"></canvas>
 
           <!-- Flytande teckenförklaring (nere till vänster på kartan) -->
-          <div class="absolute bottom-3 left-3 bg-slate-950/85 backdrop-blur-md border border-slate-800/90 rounded-xl p-2.5 text-[10px] sm:text-[11px] pointer-events-none space-y-1.5">
-            <div class="font-bold uppercase tracking-wider text-slate-400 mb-1">Teckenförklaring</div>
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400/80 border border-emerald-300 inline-block"></span>
+          <div class="absolute bottom-2.5 left-2.5 bg-slate-950/85 backdrop-blur-md border border-slate-800/90 rounded-lg p-2 text-[10px] pointer-events-none space-y-1">
+            <div class="font-bold uppercase tracking-wider text-slate-400 text-[9px] mb-0.5">Teckenförklaring</div>
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400/80 border border-emerald-300 inline-block"></span>
               <span class="text-slate-300">Elöverskott (Norr)</span>
             </div>
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-amber-500/80 border border-amber-300 inline-block"></span>
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-amber-500/80 border border-amber-300 inline-block"></span>
               <span class="text-slate-300">Elunderskott (Söder)</span>
             </div>
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-fuchsia-500 inline-block"></span>
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-fuchsia-500 inline-block"></span>
               <span class="text-slate-300">Kärnkraftverk</span>
             </div>
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span>
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>
               <span class="text-slate-300">Större vattenkraft</span>
             </div>
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block"></span>
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span>
               <span class="text-slate-300">Vindkraftsparker</span>
             </div>
           </div>
 
           <!-- Flytande inspektionskort (nere till höger på kartan) -->
-          <div id="map-inspector" class="absolute bottom-3 right-3 w-64 sm:w-72 bg-slate-950/90 backdrop-blur-md border border-cyan-500/30 rounded-xl p-3 text-xs shadow-2xl transition-all duration-200">
-            <div class="flex items-center justify-between border-b border-slate-800 pb-1.5 mb-2">
-              <span id="insp-title" class="font-bold text-cyan-300">Sverige — Översikt</span>
-              <span id="insp-tag" class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300">NATIONELLT</span>
+          <div id="map-inspector" class="absolute bottom-2.5 right-2.5 w-60 sm:w-64 bg-slate-950/90 backdrop-blur-md border border-cyan-500/30 rounded-lg p-2.5 text-xs shadow-2xl transition-all duration-200">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-1 mb-1.5">
+              <span id="insp-title" class="font-bold text-cyan-300 text-[11px]">Sverige — Översikt</span>
+              <span id="insp-tag" class="text-[9px] font-mono-tech px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300">NATIONELLT</span>
             </div>
-            <p id="insp-desc" class="text-[11px] text-slate-300 leading-relaxed mb-2">
+            <p id="insp-desc" class="text-[10px] text-slate-300 leading-snug mb-1.5">
               Stora kraftflöden går från vattenkraften i SE1 och SE2 söderut mot förbrukningscentra i SE3 och SE4 samt exportkablarna.
             </p>
-            <div id="insp-metrics" class="grid grid-cols-2 gap-1.5 font-mono-tech text-[11px]">
-              <div class="bg-slate-900/90 p-1.5 rounded border border-slate-800">
-                <span class="text-slate-400 block text-[9px]">EXPORTKAPACITET</span>
+            <div id="insp-metrics" class="grid grid-cols-2 gap-1 font-mono-tech text-[10px]">
+              <div class="bg-slate-900/90 p-1 rounded border border-slate-800">
+                <span class="text-slate-400 block text-[8px]">EXPORTKAPACITET</span>
                 <span class="text-emerald-400 font-bold" id="insp-m1">+3 250 MW</span>
               </div>
-              <div class="bg-slate-900/90 p-1.5 rounded border border-slate-800">
-                <span class="text-slate-400 block text-[9px]">VINDFAKTOR</span>
+              <div class="bg-slate-900/90 p-1 rounded border border-slate-800">
+                <span class="text-slate-400 block text-[8px]">VINDFAKTOR</span>
                 <span class="text-cyan-400 font-bold" id="insp-m2">56 %</span>
               </div>
             </div>
@@ -416,8 +416,8 @@
         </div>
 
         <!-- Utlandsförbindelser snabblist under kartan -->
-        <div class="mt-2.5 pt-2 border-t border-slate-800/80">
-          <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1.5">
+        <div class="mt-2 pt-1.5 border-t border-slate-800/80 shrink-0">
+          <div class="flex items-center justify-between text-[9px] uppercase tracking-wider text-slate-400 font-semibold mb-1">
             <span>Utlandsförbindelser (Nettoflöde per land)</span>
             <span class="text-slate-500">Positivt = Export från Sverige</span>
           </div>
@@ -429,130 +429,130 @@
     </section>
 
     <!-- HÖGERPANEL: NÄTFREKVENS, SCENARIER & NÄTMUSIK (3 kolumner på desktop) -->
-    <section class="lg:col-span-3 flex flex-col gap-3.5 order-3">
+    <section class="lg:col-span-3 min-h-0 flex flex-col gap-2.5 order-3">
       
       <!-- Panel 1: Systemfrekvens 50,00 Hz oscilloskop -->
-      <div class="glass-panel rounded-2xl p-4 flex flex-col gap-2.5">
+      <div class="glass-panel rounded-xl p-3 flex flex-col gap-1.5 shrink-0">
         <div class="flex items-center justify-between">
           <div>
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Systemfrekvens (Norden)</h2>
-            <p class="text-[11px] text-slate-400">Målvärde 50,00 Hz (±0,10 Hz normalband)</p>
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Systemfrekvens (Norden)</h2>
+            <p class="text-[10px] text-slate-400 leading-tight">Målvärde 50,00 Hz (±0,10 Hz normalband)</p>
           </div>
-          <div class="text-right">
-            <div id="panel-freq-val" class="font-mono-tech text-lg font-extrabold text-emerald-400">50,00 Hz</div>
-            <div id="panel-freq-diff" class="font-mono-tech text-[10px] text-slate-400">0,000 Hz avvikelse</div>
+          <div class="text-right leading-tight">
+            <div id="panel-freq-val" class="font-mono-tech text-base font-extrabold text-emerald-400">50,000 Hz</div>
+            <div id="panel-freq-diff" class="font-mono-tech text-[9px] text-slate-400">0,0 mHz avvikelse</div>
           </div>
         </div>
 
         <!-- Frekvensgraf canvas -->
-        <div class="relative w-full h-36 bg-slate-950/90 rounded-xl border border-slate-800 overflow-hidden">
+        <div class="relative w-full h-24 xl:h-28 bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
           <canvas id="freq-canvas" class="w-full h-full block"></canvas>
         </div>
 
-        <div class="flex items-center justify-between text-[10px] text-slate-400 font-mono-tech">
+        <div class="flex items-center justify-between text-[9px] text-slate-400 font-mono-tech">
           <span>FCR-N reserv: Aktiv</span>
           <span id="inertia-val">Svängmassa: 198 GWs</span>
         </div>
       </div>
 
       <!-- Panel 2: Driftscenarier & Interaktiva reglage -->
-      <div class="glass-panel rounded-2xl p-4 flex flex-col gap-3.5 relative">
-        <div class="flex items-start justify-between gap-2 border-b border-slate-800/90 pb-2">
+      <div class="glass-panel rounded-xl p-3 flex flex-col gap-2 relative shrink-0">
+        <div class="flex items-start justify-between gap-2 border-b border-slate-800/90 pb-1.5">
           <div>
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Driftläge &amp; Simulering</h2>
-            <p class="text-[11px] text-slate-400" id="sim-panel-subtitle">Testa hur väder och förbrukning påverkar nätet</p>
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Driftläge &amp; Simulering</h2>
+            <p class="text-[10px] text-slate-400 leading-tight" id="sim-panel-subtitle">Testa hur väder och förbrukning påverkar nätet</p>
           </div>
           <!-- Kompakt segmenterad växlare Live / Simulator -->
-          <div class="flex items-center bg-slate-950/90 border border-slate-800 rounded-lg p-0.5 text-[10px] font-bold shrink-0">
-            <button id="seg-live" onclick="setPreferredMode('live')" class="px-2 py-1 rounded-md transition cursor-pointer text-slate-400 hover:text-slate-200">
+          <div class="flex items-center bg-slate-950/90 border border-slate-800 rounded-md p-0.5 text-[9px] font-bold shrink-0">
+            <button id="seg-live" onclick="setPreferredMode('live')" class="px-1.5 py-0.5 rounded transition cursor-pointer text-slate-400 hover:text-slate-200">
               LIVE
             </button>
-            <button id="seg-sim" onclick="setPreferredMode('simulator')" class="px-2 py-1 rounded-md transition cursor-pointer bg-amber-500/25 text-amber-300">
+            <button id="seg-sim" onclick="setPreferredMode('simulator')" class="px-1.5 py-0.5 rounded transition cursor-pointer bg-amber-500/25 text-amber-300">
               SIM
             </button>
           </div>
         </div>
 
         <!-- Notis som visas när LIVE-data styr systemet -->
-        <div id="live-lock-banner" class="hidden bg-emerald-950/45 border border-emerald-500/35 rounded-xl p-2.5 text-[11px] text-emerald-200 flex items-start justify-between gap-2">
-          <div class="leading-snug">
+        <div id="live-lock-banner" class="hidden bg-emerald-950/45 border border-emerald-500/35 rounded-lg p-2 text-[10px] text-emerald-200 flex items-center justify-between gap-2">
+          <div class="leading-tight">
             <span class="font-bold text-emerald-300 block">Styrs av verklig realtidsdata</span>
-            <span class="text-emerald-200/80">Växla till <strong class="text-white">Simulator</strong> för att testa egna scenarier och reglage.</span>
+            <span class="text-emerald-200/80">Växla till <strong class="text-white">SIM</strong> för egna scenarier.</span>
           </div>
-          <button onclick="setPreferredMode('simulator')" class="shrink-0 px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[10px] cursor-pointer">
+          <button onclick="setPreferredMode('simulator')" class="shrink-0 px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[9px] cursor-pointer">
             Simulator
           </button>
         </div>
 
         <!-- Varningsnotis som visas om användaren klickar på LIVE men FastAPI-servern inte svarar -->
-        <div id="live-error-banner" class="hidden bg-amber-950/55 border border-amber-500/45 rounded-xl p-2.5 text-[11px] text-amber-200 space-y-1.5">
+        <div id="live-error-banner" class="hidden bg-amber-950/55 border border-amber-500/45 rounded-lg p-2 text-[10px] text-amber-200 space-y-1">
           <div class="flex items-start justify-between gap-2">
             <span class="font-bold text-amber-300">Kunde inte nå FastAPI-servern</span>
             <button onclick="dismissLiveError()" class="text-amber-300/70 hover:text-amber-200 text-xs font-bold px-1 cursor-pointer">✕</button>
           </div>
-          <p id="live-error-detail" class="text-amber-200/85 leading-snug">
-            Ingen svarande server hittades på <code class="text-cyan-300">http://localhost:8000/api/grid</code>. Starta din Python-backend eller ange rätt serveradress nedan.
+          <p id="live-error-detail" class="text-amber-200/85 leading-tight">
+            Ingen svarande server hittades på <code class="text-cyan-300">http://localhost:8000/api/grid</code>.
           </p>
-          <div class="flex gap-1.5 pt-0.5">
-            <input id="banner-api-url" type="text" value="http://localhost:8000/api/grid" class="flex-1 bg-slate-950/90 border border-amber-500/40 rounded-lg px-2 py-1 font-mono-tech text-[11px] text-cyan-300 focus:outline-none focus:border-cyan-400" />
-            <button onclick="retryWithBannerUrl()" class="px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/50 text-amber-100 font-semibold text-[10px] cursor-pointer">
+          <div class="flex gap-1 pt-0.5">
+            <input id="banner-api-url" type="text" value="http://localhost:8000/api/grid" class="flex-1 bg-slate-950/90 border border-amber-500/40 rounded px-1.5 py-0.5 font-mono-tech text-[10px] text-cyan-300 focus:outline-none focus:border-cyan-400" />
+            <button onclick="retryWithBannerUrl()" class="px-2 py-0.5 rounded bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/50 text-amber-100 font-semibold text-[9px] cursor-pointer">
               Anslut
             </button>
           </div>
         </div>
 
         <!-- Behållare för scenarier och reglage (inaktiveras i LIVE-läge) -->
-        <div id="sim-controls-wrapper" class="flex flex-col gap-3.5 transition-opacity duration-200">
+        <div id="sim-controls-wrapper" class="flex flex-col gap-2 transition-opacity duration-200">
           <!-- Snabbvalsknappar för scenarier -->
-          <div class="grid grid-cols-2 gap-2">
-            <button onclick="applyScenario('normal')" id="scen-normal" class="scen-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-left border transition cursor-pointer bg-cyan-500/20 border-cyan-400/60 text-cyan-200">
-              <div class="font-bold">Normaldrift</div>
-              <div class="text-[10px] opacity-80 font-normal">Balanserad vår/höst</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="applyScenario('normal')" id="scen-normal" class="scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-cyan-500/20 border-cyan-400/60 text-cyan-200">
+              <div class="font-bold leading-tight">Normaldrift</div>
+              <div class="text-[9px] opacity-80 font-normal leading-tight">Balanserad vår/höst</div>
             </button>
 
-            <button onclick="applyScenario('windy')" id="scen-windy" class="scen-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
-              <div class="font-bold">Blåsigt dygn</div>
-              <div class="text-[10px] opacity-80 font-normal">Hög vind &amp; maxexport</div>
+            <button onclick="applyScenario('windy')" id="scen-windy" class="scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
+              <div class="font-bold leading-tight">Blåsigt dygn</div>
+              <div class="text-[9px] opacity-80 font-normal leading-tight">Hög vind &amp; maxexport</div>
             </button>
 
-            <button onclick="applyScenario('winter')" id="scen-winter" class="scen-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
-              <div class="font-bold">Kall vinterdag</div>
-              <div class="text-[10px] opacity-80 font-normal">Topplast 24 500 MW</div>
+            <button onclick="applyScenario('winter')" id="scen-winter" class="scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
+              <div class="font-bold leading-tight">Kall vinterdag</div>
+              <div class="text-[9px] opacity-80 font-normal leading-tight">Topplast 24 500 MW</div>
             </button>
 
-            <button onclick="applyScenario('disturbance')" id="scen-disturbance" class="scen-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
-              <div class="font-bold text-amber-300">Reaktorsnabbstopp</div>
-              <div class="text-[10px] opacity-80 font-normal">Frekvensfall &amp; reglering</div>
+            <button onclick="applyScenario('disturbance')" id="scen-disturbance" class="scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
+              <div class="font-bold text-amber-300 leading-tight">Reaktorsnabbstopp</div>
+              <div class="text-[9px] opacity-80 font-normal leading-tight">Frekvensfall &amp; reglering</div>
             </button>
           </div>
 
           <!-- Reglage 1: Vindstyrka -->
-          <div class="space-y-1.5 pt-1">
-            <div class="flex justify-between items-center text-xs">
+          <div class="space-y-1">
+            <div class="flex justify-between items-center text-[11px]">
               <label for="slider-wind" class="font-medium text-slate-300 flex items-center gap-1.5">
-                <span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 inline-block"></span>
                 Vindstyrka i Sverige
               </label>
               <span id="val-wind-pct" class="font-mono-tech font-bold text-cyan-300">56 %</span>
             </div>
             <input type="range" id="slider-wind" min="0" max="100" value="56" oninput="onManualSliderChange()" />
-            <div class="flex justify-between text-[10px] text-slate-500">
+            <div class="flex justify-between text-[9px] text-slate-500">
               <span>Stiltje (0 MW)</span>
               <span>Storm (9 200 MW)</span>
             </div>
           </div>
 
           <!-- Reglage 2: Elförbrukning / Last -->
-          <div class="space-y-1.5">
-            <div class="flex justify-between items-center text-xs">
+          <div class="space-y-1">
+            <div class="flex justify-between items-center text-[11px]">
               <label for="slider-load" class="font-medium text-slate-300 flex items-center gap-1.5">
-                <span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span>
                 Elförbrukning (Last)
               </label>
               <span id="val-load-mw" class="font-mono-tech font-bold text-amber-300">16 800 MW</span>
             </div>
             <input type="range" id="slider-load" class="slider-amber" min="10000" max="26000" step="100" value="16800" oninput="onManualSliderChange()" />
-            <div class="flex justify-between text-[10px] text-slate-500">
+            <div class="flex justify-between text-[9px] text-slate-500">
               <span>Sommarnatt (10 GW)</span>
               <span>Vintertopp (26 GW)</span>
             </div>
@@ -561,22 +561,22 @@
       </div>
 
       <!-- Panel 3: Nätmusik (Web Audio API) -->
-      <div class="glass-panel rounded-2xl p-4 flex-1 flex flex-col justify-between gap-3 border-cyan-500/25">
+      <div class="glass-panel rounded-xl p-3 flex-1 min-h-0 flex flex-col justify-between gap-2 border-cyan-500/25 overflow-hidden">
         <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+          <div class="flex items-center justify-between mb-1">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
               <span>Nätmusik</span>
-              <span class="text-[10px] font-normal px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300">Web Audio</span>
+              <span class="text-[9px] font-normal px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300">Web Audio</span>
             </h2>
-            <span id="audio-harmonic-state" class="text-[10px] font-mono-tech text-emerald-400">Harmonisk (50,00 Hz)</span>
+            <span id="audio-harmonic-state" class="text-[9px] font-mono-tech text-emerald-400">Harmonisk (50,00 Hz)</span>
           </div>
-          <p class="text-[11px] text-slate-400 leading-relaxed">
-            Genererar en ambient ljudbild i realtid. Hög andel förnybar el ger ljusa ackord, medan frekvensavvikelser från 50,00 Hz skapar en subtil svävning.
+          <p class="text-[10px] text-slate-400 leading-snug line-clamp-2">
+            Genererar en ambient ljudbild i realtid utifrån förnybar elandel och nätfrekvensens avvikelse från 50,00 Hz.
           </p>
         </div>
 
         <!-- Ljudvisualiserare (små staplar) -->
-        <div class="flex items-end justify-between gap-1 h-8 px-2 py-1.5 bg-slate-950/80 rounded-xl border border-slate-800/90" id="audio-visualizer">
+        <div class="flex items-end justify-between gap-1 h-6 px-2 py-1 bg-slate-950/80 rounded-lg border border-slate-800/90" id="audio-visualizer">
           <div class="audio-bar w-full bg-cyan-500/40 rounded-full transition-all duration-150" style="height: 20%"></div>
           <div class="audio-bar w-full bg-cyan-400/50 rounded-full transition-all duration-150" style="height: 35%"></div>
           <div class="audio-bar w-full bg-emerald-400/50 rounded-full transition-all duration-150" style="height: 25%"></div>
@@ -587,8 +587,8 @@
           <div class="audio-bar w-full bg-cyan-500/40 rounded-full transition-all duration-150" style="height: 22%"></div>
         </div>
 
-        <button id="btn-audio-main" onclick="toggleAudio()" class="w-full py-2.5 px-4 rounded-xl font-bold text-xs tracking-wide uppercase transition-all cursor-pointer flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-lg shadow-cyan-950/50">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <button id="btn-audio-main" onclick="toggleAudio()" class="w-full py-2 px-3 rounded-lg font-bold text-[11px] tracking-wide uppercase transition-all cursor-pointer flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-lg shadow-cyan-950/50 shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/>
           </svg>
           <span id="audio-main-btn-text">Slå på Nätmusik</span>
@@ -598,14 +598,14 @@
     </section>
   </main>
 
-  <!-- BOTTENLIST: RULLANDE DRIFTMEDDELANDEN (TICKER) -->
-  <footer class="glass-panel border-x-0 border-b-0 py-2 px-4 overflow-hidden">
-    <div class="max-w-[1920px] mx-auto flex items-center gap-3">
-      <div class="shrink-0 flex items-center gap-1.5 bg-cyan-500/15 border border-cyan-500/30 px-2.5 py-0.5 rounded text-[11px] font-bold text-cyan-300 uppercase tracking-wider">
+  <!-- BOTTENLIST: RULLANDE DRIFTNOTISER (TICKER) -->
+  <footer class="glass-panel border-x-0 border-b-0 shrink-0 py-1.5 px-3 overflow-hidden">
+    <div class="max-w-[1920px] mx-auto flex items-center gap-2.5">
+      <div class="shrink-0 flex items-center gap-1.5 bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 rounded text-[10px] font-bold text-cyan-300 uppercase tracking-wider">
         <span>Driftnotiser</span>
       </div>
       <div class="overflow-hidden relative flex-1">
-        <div class="ticker-track text-xs text-slate-300 font-mono-tech gap-10" id="ticker-content">
+        <div class="ticker-track text-[11px] text-slate-300 font-mono-tech gap-10" id="ticker-content">
           <!-- Fylls dynamiskt av JS -->
         </div>
       </div>
@@ -638,7 +638,7 @@
       scenario: 'normal',
       windPct: 56,           // 0 - 100 %
       targetLoad: 16800,     // MW
-      currentLoad: 16800,    // MW
+      currentLoad: 16800,     // MW
       nuclearCapacity: 5800, // MW
       nuclearCurrent: 5800,
       hydroCurrent: 8400,
@@ -758,11 +758,11 @@
           updateModeUI();
           updateSimulationStep(true);
         } else {
-          // Försök hämta omedelbart och visa tydlig status om servern saknas
           updateModeUI();
           fetchLiveGridData(true);
         }
       }
+      setTimeout(resizeCanvases, 30);
     }
 
     function toggleDataMode() {
@@ -800,6 +800,7 @@
         state.preferredMode = 'simulator';
       }
       updateModeUI();
+      setTimeout(resizeCanvases, 30);
     }
 
     async function tryFetchEndpoint(url) {
@@ -853,7 +854,6 @@
             applyBackendPayload(data);
           }
         } else {
-          // Servern svarar men håller fortfarande på att hämta första batchen från SvK
           state.lastErrorText = 'FastAPI svarar, men väntar på första datapaketet från Svenska kraftnät (status: initializing)...';
           if (explicitUserRequest) {
             state.showLiveErrorBanner = true;
@@ -878,6 +878,7 @@
       if (state.isLiveActive && state.lastBackendPayload) {
         updateSimulationStep(true);
       }
+      setTimeout(resizeCanvases, 30);
     }
 
     function applyBackendPayload(data) {
@@ -894,7 +895,6 @@
       state.solarCurrent = Number(prod.solar) || 0;
       state.otherCurrent = Number(prod.other) || 0;
 
-      // Beräkna uppskattad vindfaktor i procent (baserat på ~9 200 MW installerad/aktiv maxeffekt)
       state.windPct = Math.max(0, Math.min(100, Math.round((state.windCurrent / 9200) * 100)));
       state.currentLoad = Math.round(Number(cons.total) || 0);
       state.targetLoad = state.currentLoad;
@@ -914,7 +914,6 @@
       state.svkTimestamp = data.svk_timestamp || data.updated_at_utc || null;
       state.freqSource = freq.source || 'Fingrid Open Data (Dataset 177)';
 
-      // Uppdatera elområden SE1-SE4 direkt från backend
       ['SE1', 'SE2', 'SE3', 'SE4'].forEach(zoneId => {
         if (areas[zoneId]) {
           biddingZones[zoneId].prod = Math.round(Number(areas[zoneId].production_mw) || 0);
@@ -928,7 +927,6 @@
         }
       });
 
-      // Synka reglagen visuellt
       document.getElementById('slider-wind').value = state.windPct;
       document.getElementById('slider-load').value = Math.max(10000, Math.min(26000, state.currentLoad));
     }
@@ -946,7 +944,6 @@
       const controlsWrap = document.getElementById('sim-controls-wrapper');
       const simSubtitle = document.getElementById('sim-panel-subtitle');
 
-      // Tooltip-fält
       const inputUrlEl = document.getElementById('input-api-url');
       if (document.activeElement !== inputUrlEl) {
         inputUrlEl.value = state.activeEndpoint;
@@ -975,33 +972,33 @@
       }
 
       if (state.isLiveActive) {
-        btn.className = 'flex items-center gap-2.5 bg-emerald-500/15 border border-emerald-500/50 hover:border-emerald-400 px-3 py-1.5 rounded-full transition-all cursor-pointer';
-        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 live-dot inline-block';
+        btn.className = 'flex items-center gap-2 bg-emerald-500/15 border border-emerald-500/50 hover:border-emerald-400 px-2.5 py-1 rounded-full transition-all cursor-pointer';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 live-dot inline-block';
         badgeTxt.textContent = 'LIVE • SVK & FINGRID';
-        badgeTxt.className = 'text-[11px] sm:text-xs font-extrabold tracking-wider text-emerald-300 uppercase';
+        badgeTxt.className = 'text-[11px] font-extrabold tracking-wider text-emerald-300 uppercase';
 
         if (state.svkTimestamp) {
           subline.textContent = `Live-data från Svenska kraftnät (${state.svkTimestamp}) & ${state.freqSource}`;
         }
 
-        segLive.className = 'px-2 py-1 rounded-md transition cursor-pointer bg-emerald-500/25 text-emerald-300';
-        segSim.className = 'px-2 py-1 rounded-md transition cursor-pointer text-slate-400 hover:text-slate-200';
+        segLive.className = 'px-1.5 py-0.5 rounded transition cursor-pointer bg-emerald-500/25 text-emerald-300';
+        segSim.className = 'px-1.5 py-0.5 rounded transition cursor-pointer text-slate-400 hover:text-slate-200';
 
         lockBanner.classList.remove('hidden');
         controlsWrap.classList.add('opacity-40', 'pointer-events-none', 'select-none');
         simSubtitle.textContent = 'Låst i realtidsläge (data från /api/grid)';
       } else {
-        btn.className = 'flex items-center gap-2.5 bg-amber-500/15 border border-amber-500/45 hover:border-amber-400 px-3 py-1.5 rounded-full transition-all cursor-pointer';
-        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 sim-dot inline-block';
+        btn.className = 'flex items-center gap-2 bg-amber-500/15 border border-amber-500/45 hover:border-amber-400 px-2.5 py-1 rounded-full transition-all cursor-pointer';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 sim-dot inline-block';
         badgeTxt.textContent = 'SIMULATORLÄGE';
-        badgeTxt.className = 'text-[11px] sm:text-xs font-extrabold tracking-wider text-amber-300 uppercase';
+        badgeTxt.className = 'text-[11px] font-extrabold tracking-wider text-amber-300 uppercase';
 
         subline.textContent = state.backendReachable
           ? 'Manuellt simulatorläge aktivt • Live-data finns tillgänglig via växlaren'
           : 'Synkront nordiskt elnät • Elområden SE1–SE4 • Utlandsförbindelser & systemfrekvens';
 
-        segLive.className = 'px-2 py-1 rounded-md transition cursor-pointer text-slate-400 hover:text-slate-200';
-        segSim.className = 'px-2 py-1 rounded-md transition cursor-pointer bg-amber-500/25 text-amber-300';
+        segLive.className = 'px-1.5 py-0.5 rounded transition cursor-pointer text-slate-400 hover:text-slate-200';
+        segSim.className = 'px-1.5 py-0.5 rounded transition cursor-pointer bg-amber-500/25 text-amber-300';
 
         lockBanner.classList.add('hidden');
         controlsWrap.classList.remove('opacity-40', 'pointer-events-none', 'select-none');
@@ -1035,20 +1032,19 @@
       } else if (type === 'disturbance') {
         state.windPct = 48;
         state.targetLoad = 18900;
-        state.nuclearCapacity = 4400; // Simulerar att Oskarshamn 3 (1400 MW) löser ut
-        state.frequency = 49.86;        // Omedelbar frekvensdipp innan FCR-reglering
+        state.nuclearCapacity = 4400;
+        state.frequency = 49.86;
       }
 
       windSlider.value = state.windPct;
       loadSlider.value = state.targetLoad;
 
-      // Uppdatera knapparnas utseende
       document.querySelectorAll('.scen-btn').forEach(btn => {
-        btn.className = 'scen-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600';
+        btn.className = 'scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600';
       });
       const activeBtn = document.getElementById(`scen-${type}`);
       if (activeBtn) {
-        activeBtn.className = 'scen-btn px-2.5 py-2 rounded-xl text-xs font-semibold text-left border transition cursor-pointer bg-cyan-500/20 border-cyan-400/60 text-cyan-200';
+        activeBtn.className = 'scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-cyan-500/20 border-cyan-400/60 text-cyan-200';
       }
 
       updateSimulationStep(true);
@@ -1067,7 +1063,6 @@
       let hydroRounded, nuclearRounded, totalProd, netExport;
 
       if (state.isLiveActive) {
-        // I LIVE-läge använder vi skarpa värden från FastAPI-backend
         hydroRounded = Math.round(state.hydroCurrent);
         nuclearRounded = Math.round(state.nuclearCurrent);
         totalProd = Math.round(
@@ -1080,7 +1075,6 @@
         );
         netExport = state.netExportCurrent;
 
-        // Lägg till subtil mikrovariation mellan 30-sekundersmätningar från Fingrid så kurvan lever
         const microRipple = Math.sin(state.timeTick * 0.4) * 0.002;
         const displayFreq = Math.max(49.5, Math.min(50.5, state.frequency + microRipple));
         state.freqHistory.push(displayFreq);
@@ -1088,7 +1082,6 @@
 
         updatePlantsAndCablesFromState(hydroRounded, netExport);
       } else {
-        // SIMULATORLÄGE: Fysikbaserad beräkning
         const windWave = Math.sin(state.timeTick * 0.25) * 1.8 + (Math.random() - 0.5) * 1.2;
         const effectiveWindPct = Math.max(0, Math.min(100, state.windPct + windWave));
 
@@ -1133,7 +1126,6 @@
         updateBiddingZonesAndCables(hydroRounded, nuclearRounded, state.windCurrent, state.thermalCurrent, state.solarCurrent, state.currentLoad, netExport);
       }
 
-      // Uppdatera DOM & Ljud
       renderUI(totalProd, state.currentLoad, netExport, hydroRounded, nuclearRounded);
       updateWebAudio();
     }
@@ -1160,7 +1152,6 @@
     }
 
     function updateBiddingZonesAndCables(hydro, nuclear, wind, thermal, solar, load, netExport) {
-      // Fördela produktion och förbrukning realistiskt per elområde i simulatorläge
       biddingZones.SE1.prod = Math.round(hydro * 0.42 + wind * 0.24);
       biddingZones.SE1.cons = Math.round(load * 0.09);
       biddingZones.SE1.net = biddingZones.SE1.prod - biddingZones.SE1.cons;
@@ -1177,7 +1168,6 @@
       biddingZones.SE4.cons = Math.round(load * 0.19);
       biddingZones.SE4.net = biddingZones.SE4.prod - biddingZones.SE4.cons;
 
-      // Simulera spotpris i öre/kWh utifrån vindandel och last
       const loadFactor = Math.max(0.4, (load - 10000) / 14000);
       const windDiscount = (state.windPct / 100) * 0.55;
       const baseNorth = Math.max(4.5, (18 + loadFactor * 42) * (1 - windDiscount * 0.7));
@@ -1208,7 +1198,6 @@
     }
 
     function renderUI(totalProd, totalLoad, netExport, hydro, nuclear) {
-      // Topplist
       document.getElementById('hdr-prod').textContent = formatMW(totalProd);
       document.getElementById('hdr-cons').textContent = formatMW(totalLoad);
       document.getElementById('hdr-price').textContent = formatOre(state.avgPriceOre);
@@ -1218,14 +1207,13 @@
       if (netExport >= 0) {
         netLbl.textContent = 'Nettoexport';
         netEl.textContent = formatMW(netExport, true);
-        netEl.className = 'font-mono-tech text-sm sm:text-base font-bold text-cyan-400';
+        netEl.className = 'font-mono-tech text-xs sm:text-sm font-bold text-cyan-400 leading-tight';
       } else {
         netLbl.textContent = 'Nettoimport';
         netEl.textContent = formatMW(netExport, true);
-        netEl.className = 'font-mono-tech text-sm sm:text-base font-bold text-amber-400';
+        netEl.className = 'font-mono-tech text-xs sm:text-sm font-bold text-amber-400 leading-tight';
       }
 
-      // Frekvensvisning (3 decimaler i Hz + exakt avvikelse i mHz)
       const currentDisplayFreq = state.freqHistory[state.freqHistory.length - 1] || state.frequency;
       const freqStr = currentDisplayFreq.toFixed(3).replace('.', ',') + ' Hz';
       const diff = currentDisplayFreq - 50.00;
@@ -1244,29 +1232,26 @@
       const panelFreqText = document.getElementById('panel-freq-val');
 
       if (isWarning) {
-        freqBox.className = 'bg-amber-950/60 border border-amber-500/60 px-3.5 py-1.5 rounded-xl transition-colors duration-300';
-        freqBadge.className = 'text-[10px] font-mono-tech font-bold px-1.5 py-0.2 rounded bg-amber-500/25 text-amber-300';
+        freqBox.className = 'bg-amber-950/60 border border-amber-500/60 px-3 py-1 rounded-lg transition-colors duration-300';
+        freqBadge.className = 'text-[9px] font-mono-tech font-bold px-1 rounded bg-amber-500/25 text-amber-300';
         freqBadge.textContent = mhzBadgeStr;
-        freqText.className = 'font-mono-tech text-base sm:text-lg font-extrabold text-amber-400 leading-tight';
-        panelFreqText.className = 'font-mono-tech text-lg font-extrabold text-amber-400';
+        freqText.className = 'font-mono-tech text-sm sm:text-base font-extrabold text-amber-400 leading-none';
+        panelFreqText.className = 'font-mono-tech text-base font-extrabold text-amber-400';
       } else {
-        freqBox.className = 'bg-slate-900/90 border border-emerald-500/40 px-3.5 py-1.5 rounded-xl transition-colors duration-300';
-        freqBadge.className = 'text-[10px] font-mono-tech font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300';
+        freqBox.className = 'bg-slate-900/90 border border-emerald-500/40 px-3 py-1 rounded-lg transition-colors duration-300';
+        freqBadge.className = 'text-[9px] font-mono-tech font-bold px-1 rounded bg-emerald-500/20 text-emerald-300';
         freqBadge.textContent = mhzBadgeStr;
-        freqText.className = 'font-mono-tech text-base sm:text-lg font-extrabold text-emerald-400 leading-tight';
-        panelFreqText.className = 'font-mono-tech text-lg font-extrabold text-emerald-400';
+        freqText.className = 'font-mono-tech text-sm sm:text-base font-extrabold text-emerald-400 leading-none';
+        panelFreqText.className = 'font-mono-tech text-base font-extrabold text-emerald-400';
       }
 
-      // Reglage-etiketter
       document.getElementById('val-wind-pct').textContent = `${state.windPct} %`;
       document.getElementById('val-load-mw').textContent = formatMW(state.targetLoad);
 
-      // Fossilfri andel
       const fossilFree = hydro + nuclear + state.windCurrent + state.solarCurrent;
       const fossilFreePct = ((fossilFree / totalProd) * 100).toFixed(1).replace('.', ',');
       document.getElementById('fossil-free-pct').textContent = `${fossilFreePct} %`;
 
-      // Kraftslagsstaplar
       const sources = [
         { name: 'Vattenkraft', mw: hydro, color: 'bg-blue-500', text: 'text-blue-400' },
         { name: 'Kärnkraft', mw: nuclear, color: 'bg-fuchsia-500', text: 'text-fuchsia-400' },
@@ -1284,24 +1269,23 @@
         const barWidth = Math.min(100, (s.mw / 14000) * 100);
         return `
           <div>
-            <div class="flex justify-between items-baseline text-xs mb-1">
+            <div class="flex justify-between items-baseline text-[11px] mb-0.5">
               <span class="font-medium text-slate-200 flex items-center gap-1.5">
-                <span class="w-2 h-2 rounded-full ${s.color} inline-block"></span>
+                <span class="w-1.5 h-1.5 rounded-full ${s.color} inline-block"></span>
                 ${s.name}
               </span>
               <div class="font-mono-tech">
                 <span class="font-bold ${s.text}">${formatMW(s.mw)}</span>
-                <span class="text-slate-500 text-[11px] ml-1">(${pct} %)</span>
+                <span class="text-slate-500 text-[10px] ml-1">(${pct} %)</span>
               </div>
             </div>
-            <div class="w-full h-2 bg-slate-800/90 rounded-full overflow-hidden">
+            <div class="w-full h-1.5 bg-slate-800/90 rounded-full overflow-hidden">
               <div class="${s.color} h-full rounded-full transition-all duration-300" style="width: ${barWidth}%"></div>
             </div>
           </div>
         `;
       }).join('');
 
-      // Utbytessummering
       const exchEl = document.getElementById('panel-exchange-summary');
       if (netExport >= 0) {
         exchEl.textContent = `Export ${formatMW(netExport)}`;
@@ -1311,23 +1295,22 @@
         exchEl.className = 'font-mono-tech font-semibold text-amber-400';
       }
 
-      // Elområden SE1-SE4 lista
       const zonesEl = document.getElementById('bidding-zones-list');
       zonesEl.innerHTML = Object.values(biddingZones).map(z => {
         const isSurplus = z.net >= 0;
         const isSelected = state.selectedEntity && state.selectedEntity.id === z.id;
         return `
-          <button onclick="selectEntityById('${z.id}')" class="w-full text-left p-2.5 rounded-xl border transition cursor-pointer ${isSelected ? 'bg-cyan-500/15 border-cyan-400' : 'bg-slate-900/75 border-slate-800 hover:border-slate-700'}">
-            <div class="flex justify-between items-center mb-1">
-              <span class="text-xs font-bold text-slate-100">${z.name}</span>
-              <div class="flex items-center gap-2 font-mono-tech text-xs">
-                <span class="text-[11px] font-semibold text-violet-300 bg-violet-500/15 border border-violet-400/25 px-1.5 py-0.2 rounded">${formatOre(z.priceOre)}</span>
+          <button onclick="selectEntityById('${z.id}')" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${isSelected ? 'bg-cyan-500/15 border-cyan-400' : 'bg-slate-900/75 border-slate-800 hover:border-slate-700'}">
+            <div class="flex justify-between items-center mb-0.5">
+              <span class="text-[11px] font-bold text-slate-100">${z.name}</span>
+              <div class="flex items-center gap-1.5 font-mono-tech text-[11px]">
+                <span class="text-[10px] font-semibold text-violet-300 bg-violet-500/15 border border-violet-400/25 px-1 py-0.2 rounded">${formatOre(z.priceOre)}</span>
                 <span class="font-bold ${isSurplus ? 'text-emerald-400' : 'text-amber-400'}">
                   ${formatMW(z.net, true)}
                 </span>
               </div>
             </div>
-            <div class="flex justify-between text-[10px] font-mono-tech text-slate-400">
+            <div class="flex justify-between text-[9px] font-mono-tech text-slate-400">
               <span>Prod: ${formatMW(z.prod)}</span>
               <span>Förbr: ${formatMW(z.cons)}</span>
             </div>
@@ -1335,28 +1318,25 @@
         `;
       }).join('');
 
-      // Snitt 2 flöde
       const snitt2 = Math.max(0, Math.min(7300, biddingZones.SE1.net + biddingZones.SE2.net - 1800));
       const snitt2Pct = Math.round((snitt2 / 7300) * 100);
       document.getElementById('snitt2-flow').textContent = formatMW(snitt2);
       document.getElementById('snitt2-bar').style.width = `${snitt2Pct}%`;
       document.getElementById('snitt2-pct').textContent = `${snitt2Pct} % utnyttjad`;
 
-      // Utlandsförbindelser under kartan
       const interEl = document.getElementById('interconnectors-strip');
       interEl.innerHTML = interconnectors.map(c => {
         const isExp = c.mw >= 0;
         return `
-          <div class="bg-slate-900/80 border border-slate-800/90 rounded-lg px-2 py-1.5 text-center">
-            <div class="text-[10px] font-bold text-slate-300 truncate">${c.name}</div>
-            <div class="font-mono-tech text-[11px] font-bold ${isExp ? 'text-cyan-400' : 'text-amber-400'}">
+          <div class="bg-slate-900/80 border border-slate-800/90 rounded-md px-1.5 py-1 text-center">
+            <div class="text-[9px] font-bold text-slate-300 truncate">${c.name}</div>
+            <div class="font-mono-tech text-[10px] font-bold ${isExp ? 'text-cyan-400' : 'text-amber-400'}">
               ${formatMW(c.mw, true)}
             </div>
           </div>
         `;
       }).join('');
 
-      // Uppdatera inspektionskortet på kartan
       updateInspectorCard(netExport);
     }
 
@@ -1387,7 +1367,6 @@
         m2El.parentElement.querySelector('span').textContent = 'NETTOBALANS';
         m2El.textContent = formatMW(z.net, true);
       } else {
-        // Kraftverk
         titleEl.textContent = ent.name;
         tagEl.textContent = ent.zone;
         descEl.textContent = ent.info;
@@ -1416,14 +1395,13 @@
     }
 
     // =========================================================================
-    // 4. INTERAKTIV SVERIGEKARTA & FREKVENSOSCILLOSKOP (HTML5 CANVAS)
+    // 5. INTERAKTIV SVERIGEKARTA & FREKVENSOSCILLOSKOP (HTML5 CANVAS)
     // =========================================================================
     const mapCanvas = document.getElementById('sweden-map-canvas');
     const mapCtx = mapCanvas.getContext('2d');
     const freqCanvas = document.getElementById('freq-canvas');
     const freqCtx = freqCanvas.getContext('2d');
 
-    // Stiliserade polygoner för elområden SE1, SE2, SE3, SE4 (normaliserade 0..1)
     const zonePolygons = {
       SE1: [
         [0.54, 0.04], [0.68, 0.06], [0.76, 0.14], [0.74, 0.24],
@@ -1457,19 +1435,22 @@
       const dpr = window.devicePixelRatio || 1;
       
       const mapRect = mapCanvas.parentElement.getBoundingClientRect();
-      mapCanvas.width = mapRect.width * dpr;
-      mapCanvas.height = mapRect.height * dpr;
-      mapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (mapRect.width > 0 && mapRect.height > 0) {
+        mapCanvas.width = mapRect.width * dpr;
+        mapCanvas.height = mapRect.height * dpr;
+        mapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
 
       const freqRect = freqCanvas.parentElement.getBoundingClientRect();
-      freqCanvas.width = freqRect.width * dpr;
-      freqCanvas.height = freqRect.height * dpr;
-      freqCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (freqRect.width > 0 && freqRect.height > 0) {
+        freqCanvas.width = freqRect.width * dpr;
+        freqCanvas.height = freqRect.height * dpr;
+        freqCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
     }
 
     window.addEventListener('resize', resizeCanvases);
 
-    // Omvandla normaliserad (0..1) kartkoordinat till pixelposition med bevarat bildförhållande
     function toMapPx(nx, ny, w, h) {
       const mapAspect = 0.58;
       let drawH = h * 0.92;
@@ -1487,11 +1468,11 @@
       const rect = mapCanvas.parentElement.getBoundingClientRect();
       const w = rect.width;
       const h = rect.height;
+      if (w <= 0 || h <= 0) return;
       animFrame++;
 
       mapCtx.clearRect(0, 0, w, h);
 
-      // Subtil bakgrundsglöd bakom Sverige
       const [cx, cy] = toMapPx(0.45, 0.52, w, h);
       const bgGrad = mapCtx.createRadialGradient(cx, cy, 20, cx, cy, h * 0.55);
       bgGrad.addColorStop(0, 'rgba(14, 116, 144, 0.16)');
@@ -1514,7 +1495,6 @@
         });
         mapCtx.closePath();
 
-        // Fyllnadsfärg beroende på effektbalans
         if (isSurplus) {
           mapCtx.fillStyle = isSelected ? 'rgba(16, 185, 129, 0.34)' : 'rgba(16, 185, 129, 0.18)';
           mapCtx.strokeStyle = isSelected ? '#34d399' : 'rgba(52, 211, 153, 0.55)';
@@ -1526,7 +1506,6 @@
         mapCtx.fill();
         mapCtx.stroke();
 
-        // Elområdesetikett
         const [zx, zy] = toMapPx(zoneCenters[zoneId][0], zoneCenters[zoneId][1], w, h);
         mapCtx.font = '700 12px "JetBrains Mono", monospace';
         mapCtx.fillStyle = 'rgba(241, 245, 249, 0.9)';
@@ -1538,7 +1517,7 @@
         mapCtx.fillText(formatMW(zData.net, true), zx, zy + 8);
       });
 
-      // Gotland (stiliserad ö i Östersjön)
+      // Gotland
       const [gx, gy] = toMapPx(0.55, 0.77, w, h);
       mapCtx.beginPath();
       mapCtx.ellipse(gx, gy, 5, 16, 0.25, 0, Math.PI * 2);
@@ -1548,7 +1527,7 @@
       mapCtx.fill();
       mapCtx.stroke();
 
-      // 2. Rita interna stamnätsflöden (Snitt 1, 2, 4)
+      // 2. Rita interna stamnätsflöden
       const internalLinks = [
         { from: zoneCenters.SE1, to: zoneCenters.SE2, mw: biddingZones.SE1.net },
         { from: zoneCenters.SE2, to: zoneCenters.SE3, mw: biddingZones.SE1.net + biddingZones.SE2.net },
@@ -1566,7 +1545,6 @@
         mapCtx.lineWidth = 3;
         mapCtx.stroke();
 
-        // Animerade energipulser längs stamnätet
         const speed = 0.008 + Math.min(0.02, Math.abs(link.mw) / 350000);
         for (let i = 0; i < 3; i++) {
           const t = ((animFrame * speed) + i / 3) % 1;
@@ -1594,7 +1572,6 @@
         mapCtx.stroke();
         mapCtx.setLineDash([]);
 
-        // Rörlig puls (från Sverige vid export, mot Sverige vid import)
         const rawT = (animFrame * 0.012) % 1;
         const t = isExport ? rawT : (1 - rawT);
         const px = x1 + (x2 - x1) * t;
@@ -1605,7 +1582,6 @@
         mapCtx.fillStyle = isExport ? '#22d3ee' : '#fbbf24';
         mapCtx.fill();
 
-        // Landsetikett vid kabelns slutpunkt
         mapCtx.font = '600 10px "Inter", sans-serif';
         mapCtx.fillStyle = '#cbd5e1';
         mapCtx.textAlign = x2 > x1 ? 'left' : 'right';
@@ -1613,7 +1589,7 @@
         mapCtx.fillText(`${cable.name} (${formatMW(cable.mw, true)})`, x2 + labelOffset, y2 + 3);
       });
 
-      // 4. Rita kraftverk (Vatten, Kärnkraft, Snurrande Vindkraftverk)
+      // 4. Rita kraftverk
       powerPlants.forEach(p => {
         const [px, py] = toMapPx(p.x, p.y, w, h);
         const isHovered = (state.hoveredEntity && state.hoveredEntity.id === p.id) ||
@@ -1640,7 +1616,6 @@
           mapCtx.fill();
           mapCtx.stroke();
         } else if (p.type === 'wind') {
-          // Rita snurrande vindturbinblad
           const spinSpeed = 0.015 + (state.windPct / 100) * 0.11;
           const angle = animFrame * spinSpeed + p.x * 10;
           const r = isHovered ? 9 : 7;
@@ -1661,7 +1636,7 @@
         }
       });
 
-      // 5. Rita väderlager (vindströmmar från väst/sydväst)
+      // 5. Rita väderlager
       if (state.showWeather && state.windPct > 5) {
         const windSpeedMult = 0.001 + (state.windPct / 100) * 0.0045;
         weatherParticles.forEach(wp => {
@@ -1685,7 +1660,6 @@
       }
     }
 
-    // Musinteraktion på kartan (hovring & klick)
     function hitTestMap(clientX, clientY) {
       const rect = mapCanvas.getBoundingClientRect();
       const mx = clientX - rect.left;
@@ -1693,7 +1667,6 @@
       const w = rect.width;
       const h = rect.height;
 
-      // Kolla kraftverk först (närmaste inom 16 px)
       for (const p of powerPlants) {
         const [px, py] = toMapPx(p.x, p.y, w, h);
         if (Math.hypot(mx - px, my - py) < 16) {
@@ -1701,7 +1674,6 @@
         }
       }
 
-      // Kolla elområden (point-in-polygon)
       for (const [zoneId, pts] of Object.entries(zonePolygons)) {
         const polyPx = pts.map(([nx, ny]) => toMapPx(nx, ny, w, h));
         if (pointInPolygon([mx, my], polyPx)) {
@@ -1742,12 +1714,13 @@
     });
 
     // =========================================================================
-    // 5. FREKVENSOSCILLOSKOP (50,00 HZ)
+    // 6. FREKVENSOSCILLOSKOP (50,00 HZ)
     // =========================================================================
     function drawFrequencyGraph() {
       const rect = freqCanvas.parentElement.getBoundingClientRect();
       const w = rect.width;
       const h = rect.height;
+      if (w <= 0 || h <= 0) return;
 
       freqCtx.clearRect(0, 0, w, h);
 
@@ -1755,7 +1728,6 @@
       const maxF = 50.18;
       const freqToY = f => h - ((f - minF) / (maxF - minF)) * h;
 
-      // Varningszoner (50,10 Hz och 49,90 Hz)
       const yHigh = freqToY(50.10);
       const yMid = freqToY(50.00);
       const yLow = freqToY(49.90);
@@ -1771,15 +1743,13 @@
       freqCtx.stroke();
       freqCtx.setLineDash([]);
 
-      // 50,00 Hz referenslinje
       freqCtx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
       freqCtx.beginPath();
       freqCtx.moveTo(0, yMid);
       freqCtx.lineTo(w, yMid);
       freqCtx.stroke();
 
-      // Etiketter på y-axeln
-      freqCtx.font = '10px "JetBrains Mono", monospace';
+      freqCtx.font = '9px "JetBrains Mono", monospace';
       freqCtx.fillStyle = 'rgba(251, 191, 36, 0.75)';
       freqCtx.fillText('50,10', 6, yHigh - 3);
       freqCtx.fillStyle = 'rgba(148, 163, 184, 0.75)';
@@ -1787,7 +1757,6 @@
       freqCtx.fillStyle = 'rgba(251, 191, 36, 0.75)';
       freqCtx.fillText('49,90', 6, yLow - 3);
 
-      // Rita frekvenskurvan
       const hist = state.freqHistory;
       if (hist.length < 2) return;
 
@@ -1805,17 +1774,16 @@
       freqCtx.lineWidth = 2;
       freqCtx.stroke();
 
-      // Glödande punkt längst fram
       const lastX = w - 12;
       const lastY = freqToY(hist[hist.length - 1]);
       freqCtx.beginPath();
-      freqCtx.arc(lastX, lastY, 4, 0, Math.PI * 2);
+      freqCtx.arc(lastX, lastY, 3.5, 0, Math.PI * 2);
       freqCtx.fillStyle = lineColor;
       freqCtx.fill();
     }
 
     // =========================================================================
-    // 6. NÄTMUSIK — WEB AUDIO API SYNTHESIZER
+    // 7. NÄTMUSIK — WEB AUDIO API SYNTHESIZER
     // =========================================================================
     let audioCtx = null;
     let masterGain = null;
@@ -1842,7 +1810,6 @@
         masterGain = audioCtx.createGain();
         masterGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
 
-        // Mjukt lågpassfilter för behaglig ambient kontrollrumston
         const filter = audioCtx.createBiquadFilter();
         filter.type = 'lowpass';
         filter.frequency.setValueAtTime(480, audioCtx.currentTime);
@@ -1855,7 +1822,6 @@
         osc2.type = 'triangle';
         osc3.type = 'sine';
 
-        // Harmoniskt grundackord (A2 = 110 Hz, E3 = 165 Hz, C#4/D4 beroende på förnybar andel)
         osc1.frequency.setValueAtTime(110, audioCtx.currentTime);
         osc2.frequency.setValueAtTime(165, audioCtx.currentTime);
         osc3.frequency.setValueAtTime(220, audioCtx.currentTime);
@@ -1889,13 +1855,12 @@
 
       if (Math.abs(diff) >= 0.08) {
         harmonicLabel.textContent = `Svävning (${state.frequency.toFixed(2).replace('.', ',')} Hz)`;
-        harmonicLabel.className = 'text-[10px] font-mono-tech text-amber-400';
+        harmonicLabel.className = 'text-[9px] font-mono-tech text-amber-400';
       } else {
         harmonicLabel.textContent = `Harmonisk (${state.frequency.toFixed(2).replace('.', ',')} Hz)`;
-        harmonicLabel.className = 'text-[10px] font-mono-tech text-emerald-400';
+        harmonicLabel.className = 'text-[9px] font-mono-tech text-emerald-400';
       }
 
-      // Animera ljudstaplarna
       bars.forEach((bar, i) => {
         if (!state.audioEnabled) {
           bar.style.height = '18%';
@@ -1907,9 +1872,8 @@
 
       if (!state.audioEnabled || !audioCtx || !osc1) return;
 
-      // Skala tonhöjd subtilt efter systemfrekvensens avvikelse från 50,00 Hz
       const freqRatio = state.frequency / 50.00;
-      const windHarmony = 220 + (state.windPct / 100) * 55; // Ljusare överton vid hög vindkraft
+      const windHarmony = 220 + (state.windPct / 100) * 55;
 
       osc1.frequency.setTargetAtTime(110 * freqRatio, audioCtx.currentTime, 0.2);
       osc2.frequency.setTargetAtTime(165 * freqRatio, audioCtx.currentTime, 0.2);
@@ -1925,13 +1889,13 @@
 
       if (state.audioEnabled) {
         topLbl.textContent = 'Nätmusik: PÅ';
-        topBtn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer bg-cyan-500/20 border-cyan-400 text-cyan-200';
+        topBtn.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-cyan-500/20 border-cyan-400 text-cyan-200';
         iconOff.classList.add('hidden');
         iconOn.classList.remove('hidden');
         mainBtnTxt.textContent = 'Stäng av Nätmusik';
       } else {
         topLbl.textContent = 'Nätmusik: AV';
-        topBtn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer bg-slate-900/90 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/15';
+        topBtn.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer bg-slate-900/90 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/15';
         iconOff.classList.remove('hidden');
         iconOn.classList.add('hidden');
         mainBtnTxt.textContent = 'Slå på Nätmusik';
@@ -1939,7 +1903,7 @@
     }
 
     // =========================================================================
-    // 7. SVENSK KLOCKA & RULLANDE DRIFTNOTISER
+    // 8. SVENSK KLOCKA & RULLANDE DRIFTNOTISER
     // =========================================================================
     function updateClock() {
       const now = new Date();
@@ -1969,9 +1933,7 @@
     }
 
     // =========================================================================
-    // 8. STARTA ALLA LOOPAR VID SIDLADDNING
-    // =========================================================================
-    // 8. STARTA ALLA LOOPAR & API-POLLING VID SIDLADDNING
+    // 9. STARTA ALLA LOOPAR & API-POLLING VID SIDLADDNING
     // =========================================================================
     window.onload = function () {
       resizeCanvases();
@@ -1979,18 +1941,16 @@
       updateClock();
       updateModeUI();
       updateSimulationStep(true);
+      setTimeout(resizeCanvases, 50);
 
-      // Hämta live-data direkt vid sidladdning och därefter var 10:e sekund
       fetchLiveGridData();
       setInterval(fetchLiveGridData, 10000);
 
-      // 1-sekunds realtidsklocka och kraftsystemuppdatering
       setInterval(() => {
         updateClock();
         updateSimulationStep(false);
       }, 1000);
 
-      // 60 FPS animationsloop för karta och frekvensoscilloskop
       function animationLoop() {
         drawMap();
         drawFrequencyGraph();
