@@ -152,7 +152,7 @@
     }
   </style>
 </head>
-<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col justify-between selection:bg-cyan-500/30 selection:text-cyan-200">
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
 
   <!-- TOPP- OCH STATUSLIST (HEADER) -->
   <header class="glass-panel border-x-0 border-t-0 shrink-0 sticky top-0 z-30 px-3 py-1.5 lg:px-5">
@@ -274,15 +274,29 @@
     </div>
   </header>
 
-  <!-- HUVUDINNEHÅLL: 3-KOLUMNS KONTROLLRUMSLAYOUT (Anpassad till 100vh på desktop) -->
-  <main class="flex-1 min-h-0 max-w-[1920px] w-full mx-auto p-2 lg:p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+  <!-- RULLANDE DRIFTNOTISER (TICKER HÖGST UPP UNDER HEADER) -->
+  <div class="bg-slate-950/90 border-b border-cyan-500/20 shrink-0 py-1 px-3 lg:px-5 overflow-hidden">
+    <div class="max-w-[1920px] mx-auto flex items-center gap-2.5">
+      <div class="shrink-0 flex items-center gap-1.5 bg-cyan-500/15 border border-cyan-500/35 px-2 py-0.5 rounded text-[9px] font-bold text-cyan-300 uppercase tracking-wider">
+        <span>Driftnotiser</span>
+      </div>
+      <div class="overflow-hidden relative flex-1">
+        <div class="ticker-track text-[11px] text-slate-300 font-mono-tech gap-10" id="ticker-content">
+          <!-- Fylls dynamiskt av JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUVUDINNEHÅLL: 3-KOLUMNS KONTROLLRUMSLAYOUT (Anpassad till 100vh på desktop utan scroll) -->
+  <main class="flex-1 min-h-0 overflow-hidden max-w-[1920px] w-full mx-auto p-2 lg:p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
 
     <!-- VÄNSTERPANEL: ELPRODUKTION, FÖRBRUKNING & ELOMRÅDEN (3 kolumner på desktop) -->
-    <section class="lg:col-span-3 min-h-0 flex flex-col gap-2.5 order-2 lg:order-1">
+    <section class="lg:col-span-3 min-h-0 overflow-hidden flex flex-col gap-2 order-2 lg:order-1">
       
       <!-- Panel 1: Elproduktion per kraftslag -->
-      <div class="glass-panel rounded-xl p-3 flex flex-col gap-2 shrink-0">
-        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1.5">
+      <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-1.5 shrink-0">
+        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1">
           <div>
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Elproduktion per kraftslag</h2>
             <p class="text-[10px] text-slate-400 leading-tight">Realtidsfördelning i Sverige</p>
@@ -294,20 +308,20 @@
         </div>
 
         <!-- Kraftslagsstaplar -->
-        <div id="generation-bars" class="flex flex-col gap-2">
+        <div id="generation-bars" class="flex flex-col gap-1.5">
           <!-- Genereras dynamiskt via JS -->
         </div>
 
         <!-- Total balansindikator -->
-        <div class="pt-1.5 border-t border-slate-800/90 flex items-center justify-between text-[11px]">
+        <div class="pt-1 border-t border-slate-800/90 flex items-center justify-between text-[11px]">
           <span class="text-slate-400">Utbyte med utlandet:</span>
           <span id="panel-exchange-summary" class="font-mono-tech font-semibold text-cyan-400">Export 3 250 MW</span>
         </div>
       </div>
 
       <!-- Panel 2: Elområden SE1–SE4 -->
-      <div class="glass-panel rounded-xl p-3 flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-y-auto">
-        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1.5 shrink-0">
+      <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-1.5 overflow-hidden">
+        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1 shrink-0">
           <div>
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Elområden (SE1 – SE4)</h2>
             <p class="text-[10px] text-slate-400 leading-tight">Klicka på ett område för detaljvy</p>
@@ -315,13 +329,13 @@
           <span class="text-[9px] font-mono-tech text-slate-400 bg-slate-800/80 px-1.5 py-0.5 rounded">MW</span>
         </div>
 
-        <div id="bidding-zones-list" class="flex flex-col gap-1.5 my-auto">
+        <div id="bidding-zones-list" class="flex-1 min-h-0 flex flex-col justify-evenly gap-1">
           <!-- SE1-SE4 kort genereras via JS -->
         </div>
 
         <!-- Intern överföring Norr -> Söder -->
-        <div class="bg-slate-900/75 border border-slate-800 rounded-lg p-2 text-[10px] shrink-0">
-          <div class="flex items-center justify-between text-slate-400 mb-1">
+        <div class="bg-slate-900/75 border border-slate-800 rounded-lg p-1.5 text-[10px] shrink-0">
+          <div class="flex items-center justify-between text-slate-400 mb-0.5">
             <span>Överföring Norr → Söder (Snitt 2)</span>
             <span class="font-mono-tech font-bold text-cyan-300" id="snitt2-flow">5 420 MW</span>
           </div>
@@ -338,8 +352,8 @@
     </section>
 
     <!-- MITTENPANEL: INTERAKTIV SVERIGEKARTA & KRAFTFLÖDEN (6 kolumner på desktop) -->
-    <section class="lg:col-span-6 min-h-0 flex flex-col order-1 lg:order-2">
-      <div class="glass-panel rounded-xl p-2.5 sm:p-3 flex-1 min-h-0 flex flex-col relative overflow-hidden">
+    <section class="lg:col-span-6 min-h-0 overflow-hidden flex flex-col order-1 lg:order-2">
+      <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-0 flex flex-col relative overflow-hidden">
         
         <!-- Kartans toppkontroller -->
         <div class="flex flex-wrap items-center justify-between gap-2 z-10 mb-1.5 shrink-0">
@@ -365,11 +379,11 @@
         </div>
 
         <!-- Canvas-container för interaktiv Sverigekarta -->
-        <div id="map-container" class="relative flex-1 min-h-[380px] lg:min-h-0 w-full rounded-xl bg-[#050811]/90 border border-slate-800/80 overflow-hidden select-none">
+        <div id="map-container" class="relative flex-1 min-h-[340px] lg:min-h-0 w-full rounded-xl bg-[#050811]/90 border border-slate-800/80 overflow-hidden select-none">
           <canvas id="sweden-map-canvas" class="w-full h-full block cursor-crosshair"></canvas>
 
           <!-- Flytande teckenförklaring (nere till vänster på kartan) -->
-          <div class="absolute bottom-2.5 left-2.5 bg-slate-950/85 backdrop-blur-md border border-slate-800/90 rounded-lg p-2 text-[10px] pointer-events-none space-y-1">
+          <div class="absolute bottom-2 left-2 bg-slate-950/85 backdrop-blur-md border border-slate-800/90 rounded-lg p-2 text-[10px] pointer-events-none space-y-0.5">
             <div class="font-bold uppercase tracking-wider text-slate-400 text-[9px] mb-0.5">Teckenförklaring</div>
             <div class="flex items-center gap-1.5">
               <span class="w-2 h-2 rounded-full bg-emerald-400/80 border border-emerald-300 inline-block"></span>
@@ -394,8 +408,8 @@
           </div>
 
           <!-- Flytande inspektionskort (nere till höger på kartan) -->
-          <div id="map-inspector" class="absolute bottom-2.5 right-2.5 w-60 sm:w-64 bg-slate-950/90 backdrop-blur-md border border-cyan-500/30 rounded-lg p-2.5 text-xs shadow-2xl transition-all duration-200">
-            <div class="flex items-center justify-between border-b border-slate-800 pb-1 mb-1.5">
+          <div id="map-inspector" class="absolute bottom-2 right-2 w-56 sm:w-64 bg-slate-950/90 backdrop-blur-md border border-cyan-500/30 rounded-lg p-2 text-xs shadow-2xl transition-all duration-200">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-1 mb-1">
               <span id="insp-title" class="font-bold text-cyan-300 text-[11px]">Sverige — Översikt</span>
               <span id="insp-tag" class="text-[9px] font-mono-tech px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300">NATIONELLT</span>
             </div>
@@ -416,7 +430,7 @@
         </div>
 
         <!-- Utlandsförbindelser snabblist under kartan -->
-        <div class="mt-2 pt-1.5 border-t border-slate-800/80 shrink-0">
+        <div class="mt-1.5 pt-1.5 border-t border-slate-800/80 shrink-0">
           <div class="flex items-center justify-between text-[9px] uppercase tracking-wider text-slate-400 font-semibold mb-1">
             <span>Utlandsförbindelser (Nettoflöde per land)</span>
             <span class="text-slate-500">Positivt = Export från Sverige</span>
@@ -429,23 +443,23 @@
     </section>
 
     <!-- HÖGERPANEL: NÄTFREKVENS, SCENARIER & NÄTMUSIK (3 kolumner på desktop) -->
-    <section class="lg:col-span-3 min-h-0 flex flex-col gap-2.5 order-3">
+    <section class="lg:col-span-3 min-h-0 overflow-hidden flex flex-col gap-2 order-3">
       
       <!-- Panel 1: Systemfrekvens 50,00 Hz oscilloskop -->
-      <div class="glass-panel rounded-xl p-3 flex flex-col gap-1.5 shrink-0">
+      <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-1 shrink-0">
         <div class="flex items-center justify-between">
           <div>
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Systemfrekvens (Norden)</h2>
             <p class="text-[10px] text-slate-400 leading-tight">Målvärde 50,00 Hz (±0,10 Hz normalband)</p>
           </div>
           <div class="text-right leading-tight">
-            <div id="panel-freq-val" class="font-mono-tech text-base font-extrabold text-emerald-400">50,000 Hz</div>
+            <div id="panel-freq-val" class="font-mono-tech text-sm font-extrabold text-emerald-400">50,000 Hz</div>
             <div id="panel-freq-diff" class="font-mono-tech text-[9px] text-slate-400">0,0 mHz avvikelse</div>
           </div>
         </div>
 
         <!-- Frekvensgraf canvas -->
-        <div class="relative w-full h-24 xl:h-28 bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
+        <div class="relative w-full h-20 xl:h-24 bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
           <canvas id="freq-canvas" class="w-full h-full block"></canvas>
         </div>
 
@@ -456,8 +470,8 @@
       </div>
 
       <!-- Panel 2: Driftscenarier & Interaktiva reglage -->
-      <div class="glass-panel rounded-xl p-3 flex flex-col gap-2 relative shrink-0">
-        <div class="flex items-start justify-between gap-2 border-b border-slate-800/90 pb-1.5">
+      <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-1.5 relative shrink-0">
+        <div class="flex items-start justify-between gap-2 border-b border-slate-800/90 pb-1">
           <div>
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Driftläge &amp; Simulering</h2>
             <p class="text-[10px] text-slate-400 leading-tight" id="sim-panel-subtitle">Testa hur väder och förbrukning påverkar nätet</p>
@@ -474,18 +488,18 @@
         </div>
 
         <!-- Notis som visas när LIVE-data styr systemet -->
-        <div id="live-lock-banner" class="hidden bg-emerald-950/45 border border-emerald-500/35 rounded-lg p-2 text-[10px] text-emerald-200 flex items-center justify-between gap-2">
+        <div id="live-lock-banner" class="hidden bg-emerald-950/45 border border-emerald-500/35 rounded-lg p-1.5 text-[10px] text-emerald-200 flex items-center justify-between gap-2">
           <div class="leading-tight">
             <span class="font-bold text-emerald-300 block">Styrs av verklig realtidsdata</span>
             <span class="text-emerald-200/80">Växla till <strong class="text-white">SIM</strong> för egna scenarier.</span>
           </div>
-          <button onclick="setPreferredMode('simulator')" class="shrink-0 px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[9px] cursor-pointer">
+          <button onclick="setPreferredMode('simulator')" class="shrink-0 px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold text-[9px] cursor-pointer">
             Simulator
           </button>
         </div>
 
         <!-- Varningsnotis som visas om användaren klickar på LIVE men FastAPI-servern inte svarar -->
-        <div id="live-error-banner" class="hidden bg-amber-950/55 border border-amber-500/45 rounded-lg p-2 text-[10px] text-amber-200 space-y-1">
+        <div id="live-error-banner" class="hidden bg-amber-950/55 border border-amber-500/45 rounded-lg p-1.5 text-[10px] text-amber-200 space-y-1">
           <div class="flex items-start justify-between gap-2">
             <span class="font-bold text-amber-300">Kunde inte nå FastAPI-servern</span>
             <button onclick="dismissLiveError()" class="text-amber-300/70 hover:text-amber-200 text-xs font-bold px-1 cursor-pointer">✕</button>
@@ -502,33 +516,33 @@
         </div>
 
         <!-- Behållare för scenarier och reglage (inaktiveras i LIVE-läge) -->
-        <div id="sim-controls-wrapper" class="flex flex-col gap-2 transition-opacity duration-200">
+        <div id="sim-controls-wrapper" class="flex flex-col gap-1.5 transition-opacity duration-200">
           <!-- Snabbvalsknappar för scenarier -->
           <div class="grid grid-cols-2 gap-1.5">
-            <button onclick="applyScenario('normal')" id="scen-normal" class="scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-cyan-500/20 border-cyan-400/60 text-cyan-200">
+            <button onclick="applyScenario('normal')" id="scen-normal" class="scen-btn px-2 py-1 rounded-lg text-[10px] font-semibold text-left border transition cursor-pointer bg-cyan-500/20 border-cyan-400/60 text-cyan-200">
               <div class="font-bold leading-tight">Normaldrift</div>
               <div class="text-[9px] opacity-80 font-normal leading-tight">Balanserad vår/höst</div>
             </button>
 
-            <button onclick="applyScenario('windy')" id="scen-windy" class="scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
+            <button onclick="applyScenario('windy')" id="scen-windy" class="scen-btn px-2 py-1 rounded-lg text-[10px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
               <div class="font-bold leading-tight">Blåsigt dygn</div>
               <div class="text-[9px] opacity-80 font-normal leading-tight">Hög vind &amp; maxexport</div>
             </button>
 
-            <button onclick="applyScenario('winter')" id="scen-winter" class="scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
+            <button onclick="applyScenario('winter')" id="scen-winter" class="scen-btn px-2 py-1 rounded-lg text-[10px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
               <div class="font-bold leading-tight">Kall vinterdag</div>
               <div class="text-[9px] opacity-80 font-normal leading-tight">Topplast 24 500 MW</div>
             </button>
 
-            <button onclick="applyScenario('disturbance')" id="scen-disturbance" class="scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
+            <button onclick="applyScenario('disturbance')" id="scen-disturbance" class="scen-btn px-2 py-1 rounded-lg text-[10px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600">
               <div class="font-bold text-amber-300 leading-tight">Reaktorsnabbstopp</div>
               <div class="text-[9px] opacity-80 font-normal leading-tight">Frekvensfall &amp; reglering</div>
             </button>
           </div>
 
           <!-- Reglage 1: Vindstyrka -->
-          <div class="space-y-1">
-            <div class="flex justify-between items-center text-[11px]">
+          <div class="space-y-0.5">
+            <div class="flex justify-between items-center text-[10px]">
               <label for="slider-wind" class="font-medium text-slate-300 flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 inline-block"></span>
                 Vindstyrka i Sverige
@@ -543,8 +557,8 @@
           </div>
 
           <!-- Reglage 2: Elförbrukning / Last -->
-          <div class="space-y-1">
-            <div class="flex justify-between items-center text-[11px]">
+          <div class="space-y-0.5">
+            <div class="flex justify-between items-center text-[10px]">
               <label for="slider-load" class="font-medium text-slate-300 flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span>
                 Elförbrukning (Last)
@@ -561,9 +575,9 @@
       </div>
 
       <!-- Panel 3: Nätmusik (Web Audio API) -->
-      <div class="glass-panel rounded-xl p-3 flex-1 min-h-0 flex flex-col justify-between gap-2 border-cyan-500/25 overflow-hidden">
+      <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-1.5 border-cyan-500/25 overflow-hidden">
         <div>
-          <div class="flex items-center justify-between mb-1">
+          <div class="flex items-center justify-between mb-0.5">
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
               <span>Nätmusik</span>
               <span class="text-[9px] font-normal px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300">Web Audio</span>
@@ -576,7 +590,7 @@
         </div>
 
         <!-- Ljudvisualiserare (små staplar) -->
-        <div class="flex items-end justify-between gap-1 h-6 px-2 py-1 bg-slate-950/80 rounded-lg border border-slate-800/90" id="audio-visualizer">
+        <div class="flex items-end justify-between gap-1 h-5 px-2 py-0.5 bg-slate-950/80 rounded-lg border border-slate-800/90" id="audio-visualizer">
           <div class="audio-bar w-full bg-cyan-500/40 rounded-full transition-all duration-150" style="height: 20%"></div>
           <div class="audio-bar w-full bg-cyan-400/50 rounded-full transition-all duration-150" style="height: 35%"></div>
           <div class="audio-bar w-full bg-emerald-400/50 rounded-full transition-all duration-150" style="height: 25%"></div>
@@ -587,7 +601,7 @@
           <div class="audio-bar w-full bg-cyan-500/40 rounded-full transition-all duration-150" style="height: 22%"></div>
         </div>
 
-        <button id="btn-audio-main" onclick="toggleAudio()" class="w-full py-2 px-3 rounded-lg font-bold text-[11px] tracking-wide uppercase transition-all cursor-pointer flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-lg shadow-cyan-950/50 shrink-0">
+        <button id="btn-audio-main" onclick="toggleAudio()" class="w-full py-1.5 px-3 rounded-lg font-bold text-[11px] tracking-wide uppercase transition-all cursor-pointer flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-lg shadow-cyan-950/50 shrink-0">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/>
           </svg>
@@ -597,20 +611,6 @@
 
     </section>
   </main>
-
-  <!-- BOTTENLIST: RULLANDE DRIFTNOTISER (TICKER) -->
-  <footer class="glass-panel border-x-0 border-b-0 shrink-0 py-1.5 px-3 overflow-hidden">
-    <div class="max-w-[1920px] mx-auto flex items-center gap-2.5">
-      <div class="shrink-0 flex items-center gap-1.5 bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 rounded text-[10px] font-bold text-cyan-300 uppercase tracking-wider">
-        <span>Driftnotiser</span>
-      </div>
-      <div class="overflow-hidden relative flex-1">
-        <div class="ticker-track text-[11px] text-slate-300 font-mono-tech gap-10" id="ticker-content">
-          <!-- Fylls dynamiskt av JS -->
-        </div>
-      </div>
-    </div>
-  </footer>
 
   <!-- APPLIKATIONSLOGIK, REALTIMEMOTOR, KARTA & WEB AUDIO -->
   <script>
@@ -1040,11 +1040,11 @@
       loadSlider.value = state.targetLoad;
 
       document.querySelectorAll('.scen-btn').forEach(btn => {
-        btn.className = 'scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600';
+        btn.className = 'scen-btn px-2 py-1 rounded-lg text-[10px] font-semibold text-left border transition cursor-pointer bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600';
       });
       const activeBtn = document.getElementById(`scen-${type}`);
       if (activeBtn) {
-        activeBtn.className = 'scen-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-left border transition cursor-pointer bg-cyan-500/20 border-cyan-400/60 text-cyan-200';
+        activeBtn.className = 'scen-btn px-2 py-1 rounded-lg text-[10px] font-semibold text-left border transition cursor-pointer bg-cyan-500/20 border-cyan-400/60 text-cyan-200';
       }
 
       updateSimulationStep(true);
@@ -1236,13 +1236,13 @@
         freqBadge.className = 'text-[9px] font-mono-tech font-bold px-1 rounded bg-amber-500/25 text-amber-300';
         freqBadge.textContent = mhzBadgeStr;
         freqText.className = 'font-mono-tech text-sm sm:text-base font-extrabold text-amber-400 leading-none';
-        panelFreqText.className = 'font-mono-tech text-base font-extrabold text-amber-400';
+        panelFreqText.className = 'font-mono-tech text-sm font-extrabold text-amber-400';
       } else {
         freqBox.className = 'bg-slate-900/90 border border-emerald-500/40 px-3 py-1 rounded-lg transition-colors duration-300';
         freqBadge.className = 'text-[9px] font-mono-tech font-bold px-1 rounded bg-emerald-500/20 text-emerald-300';
         freqBadge.textContent = mhzBadgeStr;
         freqText.className = 'font-mono-tech text-sm sm:text-base font-extrabold text-emerald-400 leading-none';
-        panelFreqText.className = 'font-mono-tech text-base font-extrabold text-emerald-400';
+        panelFreqText.className = 'font-mono-tech text-sm font-extrabold text-emerald-400';
       }
 
       document.getElementById('val-wind-pct').textContent = `${state.windPct} %`;
@@ -1300,11 +1300,11 @@
         const isSurplus = z.net >= 0;
         const isSelected = state.selectedEntity && state.selectedEntity.id === z.id;
         return `
-          <button onclick="selectEntityById('${z.id}')" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${isSelected ? 'bg-cyan-500/15 border-cyan-400' : 'bg-slate-900/75 border-slate-800 hover:border-slate-700'}">
-            <div class="flex justify-between items-center mb-0.5">
+          <button onclick="selectEntityById('${z.id}')" class="w-full text-left px-2 py-1 rounded-lg border transition cursor-pointer ${isSelected ? 'bg-cyan-500/15 border-cyan-400' : 'bg-slate-900/75 border-slate-800 hover:border-slate-700'}">
+            <div class="flex justify-between items-center">
               <span class="text-[11px] font-bold text-slate-100">${z.name}</span>
-              <div class="flex items-center gap-1.5 font-mono-tech text-[11px]">
-                <span class="text-[10px] font-semibold text-violet-300 bg-violet-500/15 border border-violet-400/25 px-1 py-0.2 rounded">${formatOre(z.priceOre)}</span>
+              <div class="flex items-center gap-1.5 font-mono-tech text-[10px]">
+                <span class="text-[9px] font-semibold text-violet-300 bg-violet-500/15 border border-violet-400/25 px-1 rounded">${formatOre(z.priceOre)}</span>
                 <span class="font-bold ${isSurplus ? 'text-emerald-400' : 'text-amber-400'}">
                   ${formatMW(z.net, true)}
                 </span>
@@ -1328,7 +1328,7 @@
       interEl.innerHTML = interconnectors.map(c => {
         const isExp = c.mw >= 0;
         return `
-          <div class="bg-slate-900/80 border border-slate-800/90 rounded-md px-1.5 py-1 text-center">
+          <div class="bg-slate-900/80 border border-slate-800/90 rounded-md px-1.5 py-0.5 text-center">
             <div class="text-[9px] font-bold text-slate-300 truncate">${c.name}</div>
             <div class="font-mono-tech text-[10px] font-bold ${isExp ? 'text-cyan-400' : 'text-amber-400'}">
               ${formatMW(c.mw, true)}
@@ -1402,31 +1402,63 @@
     const freqCanvas = document.getElementById('freq-canvas');
     const freqCtx = freqCanvas.getContext('2d');
 
+    // Geografiskt trogna polygoner för Sveriges 4 elområden (SE1 - SE4)
     const zonePolygons = {
       SE1: [
-        [0.54, 0.04], [0.68, 0.06], [0.76, 0.14], [0.74, 0.24],
-        [0.66, 0.29], [0.52, 0.25], [0.49, 0.14]
+        // Treriksröset & Kiruna
+        [0.57, 0.02], [0.63, 0.03], [0.68, 0.05], [0.73, 0.08],
+        // Torne älv & Haparanda ner mot Bottenvikens kust
+        [0.77, 0.13], [0.75, 0.16], [0.71, 0.19], [0.68, 0.22],
+        [0.66, 0.25], [0.64, 0.27],
+        // Gräns SE1 / SE2 mot norska fjällkedjan
+        [0.58, 0.26], [0.51, 0.24], [0.47, 0.22],
+        // Norska gränsen norrut (Kebnekaise, Riksgränsen)
+        [0.49, 0.17], [0.51, 0.12], [0.54, 0.07]
       ],
       SE2: [
-        [0.49, 0.25], [0.66, 0.29], [0.62, 0.41], [0.54, 0.51],
-        [0.39, 0.49], [0.38, 0.36], [0.45, 0.29]
+        // Gräns mot SE1
+        [0.47, 0.22], [0.51, 0.24], [0.58, 0.26], [0.64, 0.27],
+        // Västerbottens & Ångermanlands kust (Umeå, Höga Kusten, Sundsvall)
+        [0.62, 0.31], [0.59, 0.35], [0.56, 0.39], [0.53, 0.43],
+        [0.51, 0.47], [0.51, 0.50],
+        // Gräns SE2 / SE3 (Hälsingland / Härjedalen)
+        [0.44, 0.50], [0.37, 0.49], [0.33, 0.48],
+        // Norska fjällkedjan (Jämtland, Åre, Tärnaby)
+        [0.34, 0.43], [0.37, 0.38], [0.38, 0.33], [0.42, 0.28], [0.45, 0.25]
       ],
       SE3: [
-        [0.39, 0.49], [0.54, 0.51], [0.57, 0.62], [0.51, 0.75],
-        [0.46, 0.82], [0.35, 0.81], [0.24, 0.79], [0.23, 0.66],
-        [0.31, 0.55]
+        // Gräns mot SE2
+        [0.33, 0.48], [0.37, 0.49], [0.44, 0.50], [0.51, 0.50],
+        // Gävlebukten, Upplandskusten & Roslagen
+        [0.52, 0.54], [0.56, 0.58], [0.57, 0.61], [0.54, 0.64],
+        // Södermanland, Bråviken & Östergötlands skärgård
+        [0.51, 0.66], [0.49, 0.69], [0.49, 0.73],
+        // Smålandskusten ner mot Kalmarsund
+        [0.48, 0.77], [0.46, 0.81], [0.45, 0.83],
+        // Gräns SE3 / SE4 tvärs över Småland & Halland
+        [0.39, 0.82], [0.33, 0.81], [0.27, 0.81],
+        // Västkusten (Halland, Göteborg, Bohuslän upp mot Strömstad)
+        [0.25, 0.77], [0.23, 0.72], [0.22, 0.67], [0.21, 0.63],
+        // Dalsland, Värmland & Dalarna längs norska gränsen
+        [0.25, 0.61], [0.25, 0.56], [0.29, 0.53], [0.31, 0.50]
       ],
       SE4: [
-        [0.24, 0.79], [0.35, 0.81], [0.46, 0.82], [0.43, 0.91],
-        [0.31, 0.94], [0.26, 0.89]
+        // Gräns mot SE3
+        [0.27, 0.81], [0.33, 0.81], [0.39, 0.82], [0.45, 0.83],
+        // Blekingekusten (Karlskrona) & Hanöbukten
+        [0.44, 0.86], [0.39, 0.87], [0.37, 0.89],
+        // Österlen, Ystad, Trelleborg & Falsterbo
+        [0.37, 0.93], [0.33, 0.95], [0.28, 0.95], [0.26, 0.94],
+        // Öresund, Helsingborg, Kullaberg & Båstad
+        [0.26, 0.90], [0.25, 0.87], [0.26, 0.84]
       ]
     };
 
     const zoneCenters = {
-      SE1: [0.63, 0.17],
-      SE2: [0.51, 0.39],
-      SE3: [0.40, 0.66],
-      SE4: [0.34, 0.87]
+      SE1: [0.61, 0.16],
+      SE2: [0.48, 0.38],
+      SE3: [0.39, 0.66],
+      SE4: [0.34, 0.88]
     };
 
     let animFrame = 0;
@@ -1482,8 +1514,8 @@
 
       // 1. Rita elområden SE1–SE4
       Object.entries(zonePolygons).forEach(([zoneId, pts]) => {
-        const zData = biddingZones[zoneId];
-        const isSurplus = zData.net >= 0;
+        const z = biddingZones[zoneId];
+        const isSurplus = z.net >= 0;
         const isSelected = (state.selectedEntity && state.selectedEntity.id === zoneId) ||
                            (state.hoveredEntity && state.hoveredEntity.id === zoneId);
 
@@ -1499,31 +1531,67 @@
           mapCtx.fillStyle = isSelected ? 'rgba(16, 185, 129, 0.34)' : 'rgba(16, 185, 129, 0.18)';
           mapCtx.strokeStyle = isSelected ? '#34d399' : 'rgba(52, 211, 153, 0.55)';
         } else {
-          mapCtx.fillStyle = isSelected ? 'rgba(245, 158, 11, 0.32)' : 'rgba(245, 158, 11, 0.16)';
-          mapCtx.strokeStyle = isSelected ? '#fbbf24' : 'rgba(251, 191, 36, 0.5)';
+          mapCtx.fillStyle = isSelected ? 'rgba(245, 158, 11, 0.34)' : 'rgba(245, 158, 11, 0.18)';
+          mapCtx.strokeStyle = isSelected ? '#fbbf24' : 'rgba(251, 191, 36, 0.55)';
         }
         mapCtx.lineWidth = isSelected ? 2.4 : 1.3;
         mapCtx.fill();
         mapCtx.stroke();
 
-        const [zx, zy] = toMapPx(zoneCenters[zoneId][0], zoneCenters[zoneId][1], w, h);
-        mapCtx.font = '700 12px "JetBrains Mono", monospace';
-        mapCtx.fillStyle = 'rgba(241, 245, 249, 0.9)';
+        // Etikett i elområdets mitt
+        const [lx, ly] = toMapPx(zoneCenters[zoneId][0], zoneCenters[zoneId][1], w, h);
+        mapCtx.font = '700 12px "Inter", sans-serif';
+        mapCtx.fillStyle = '#f8fafc';
         mapCtx.textAlign = 'center';
-        mapCtx.fillText(zoneId, zx, zy - 6);
+        mapCtx.fillText(zoneId, lx, ly - 5);
 
         mapCtx.font = '600 10px "JetBrains Mono", monospace';
         mapCtx.fillStyle = isSurplus ? '#6ee7b7' : '#fcd34d';
-        mapCtx.fillText(formatMW(zData.net, true), zx, zy + 8);
+        mapCtx.fillText(formatMW(z.net, true), lx, ly + 8);
       });
 
-      // Gotland
-      const [gx, gy] = toMapPx(0.55, 0.77, w, h);
+      // Gotland & Öland
+      const [gx, gy] = toMapPx(0.54, 0.76, w, h);
       mapCtx.beginPath();
-      mapCtx.ellipse(gx, gy, 5, 16, 0.25, 0, Math.PI * 2);
-      mapCtx.fillStyle = 'rgba(34, 211, 238, 0.2)';
-      mapCtx.strokeStyle = 'rgba(34, 211, 238, 0.5)';
+      mapCtx.moveTo(gx + 3, gy - 16);
+      mapCtx.lineTo(gx + 6, gy - 6);
+      mapCtx.lineTo(gx + 4, gy + 8);
+      mapCtx.lineTo(gx - 2, gy + 17);
+      mapCtx.lineTo(gx - 5, gy + 12);
+      mapCtx.lineTo(gx - 3, gy - 4);
+      mapCtx.closePath();
+      mapCtx.fillStyle = 'rgba(34, 211, 238, 0.22)';
+      mapCtx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
       mapCtx.lineWidth = 1.2;
+      mapCtx.fill();
+      mapCtx.stroke();
+
+      // Öland
+      const [ox, oy] = toMapPx(0.485, 0.81, w, h);
+      mapCtx.beginPath();
+      mapCtx.ellipse(ox, oy, 2.2, 13, 0.14, 0, Math.PI * 2);
+      mapCtx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+      mapCtx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+      mapCtx.lineWidth = 1.1;
+      mapCtx.fill();
+      mapCtx.stroke();
+
+      // Vänern & Vättern (subtila sjökonturer för tydligare Sverigekänsla)
+      const [vax, vay] = toMapPx(0.31, 0.67, w, h);
+      mapCtx.beginPath();
+      mapCtx.ellipse(vax, vay, 11, 7, -0.55, 0, Math.PI * 2);
+      mapCtx.fillStyle = 'rgba(5, 8, 17, 0.65)';
+      mapCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      mapCtx.lineWidth = 1;
+      mapCtx.fill();
+      mapCtx.stroke();
+
+      const [vtx, vty] = toMapPx(0.37, 0.71, w, h);
+      mapCtx.beginPath();
+      mapCtx.ellipse(vtx, vty, 3.2, 11, 0.22, 0, Math.PI * 2);
+      mapCtx.fillStyle = 'rgba(5, 8, 17, 0.65)';
+      mapCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      mapCtx.lineWidth = 1;
       mapCtx.fill();
       mapCtx.stroke();
 
