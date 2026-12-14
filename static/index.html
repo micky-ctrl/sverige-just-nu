@@ -887,6 +887,7 @@
       const areas = data.areas || {};
       const freq = data.frequency || {};
       const prices = data.prices_ore_kwh || {};
+      const inter = data.interconnectors_mw || null;
 
       state.hydroCurrent = Number(prod.hydro) || 0;
       state.nuclearCurrent = Number(prod.nuclear) || 0;
@@ -926,6 +927,14 @@
           }
         }
       });
+
+      if (inter) {
+        interconnectors.forEach(c => {
+          if (typeof inter[c.id] === 'number') {
+            c.mw = Math.round(inter[c.id]);
+          }
+        });
+      }
 
       document.getElementById('slider-wind').value = state.windPct;
       document.getElementById('slider-load').value = Math.max(10000, Math.min(26000, state.currentLoad));
@@ -1142,13 +1151,16 @@
         }
       });
 
-      const share = netExport / 3250;
-      interconnectors[0].mw = Math.round(-420 + share * 280);
-      interconnectors[1].mw = Math.round(Math.max(-900, Math.min(1200, 950 * share)));
-      interconnectors[2].mw = Math.round(Math.max(-1100, Math.min(1300, 650 * share)));
-      interconnectors[3].mw = Math.round(Math.max(-600, Math.min(615, 520 * share)));
-      interconnectors[4].mw = Math.round(Math.max(-600, Math.min(600, 540 * share)));
-      interconnectors[5].mw = Math.round(Math.max(-700, Math.min(700, 640 * share)));
+      // Uppdatera endast utlandskablar proportionellt i simulatorläge (i live-läge styrs de av SvK-data)
+      if (!state.isLiveActive) {
+        const share = netExport / 3250;
+        interconnectors[0].mw = Math.round(-420 + share * 280);
+        interconnectors[1].mw = Math.round(Math.max(-900, Math.min(1200, 950 * share)));
+        interconnectors[2].mw = Math.round(Math.max(-1100, Math.min(1300, 650 * share)));
+        interconnectors[3].mw = Math.round(Math.max(-600, Math.min(615, 520 * share)));
+        interconnectors[4].mw = Math.round(Math.max(-600, Math.min(600, 540 * share)));
+        interconnectors[5].mw = Math.round(Math.max(-700, Math.min(700, 640 * share)));
+      }
     }
 
     function updateBiddingZonesAndCables(hydro, nuclear, wind, thermal, solar, load, netExport) {
