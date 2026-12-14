@@ -3,6 +3,16 @@ import {PI,TAU,group,oval,cyl,box,torus,rope,bake,mesh,light,shine,glow,bubble,p
 const orange=0xff731c,cream=0xffedc4,brown=0x53242a,teal=0x0dc1bb,gold=0xffb415;
 const glass=new T.MeshPhongMaterial({color:0xbfffff,transparent:true,opacity:.46,depthWrite:false,shininess:80});
 const white=light(0xfff9df),red=light(0xff2961);
+
+function updateBubbleWarning(bubbleMesh,a,t){
+ bubbleMesh.visible=a.catch>0;
+ if(a.catch>0){
+   const urgent=a.catch>3.4;
+   const wobble=urgent?Math.sin(t*48)*.13:.043*Math.sin(t*13);
+   bubbleMesh.scale.setScalar(a.size*(1.14+wobble));
+ }
+}
+
 export function bottle(parent){
  const o=group(parent);
  cyl(o,shine(0xff6354),0,0,0,.26,.88,.26,24);
@@ -13,6 +23,7 @@ export function bottle(parent){
  for(const side of [-1,1]) oval(o,0x21775d,side*.048,0,.273,.057,.14,.026).rotation.z=side*-.6;
  return bake(o);
 }
+
 export function blower(parent){
  const o=group(parent);
  box(o,shine(teal),-.15,-.14,0,.2,.44,.19).rotation.z=-.23;
@@ -26,6 +37,7 @@ export function blower(parent){
  oval(o,white,-.131,.444,.157,.058,.032,.02);
  return bake(o);
 }
+
 function foxEar(parent,side){
  const e=group(parent,-.064,.343,.424*side);
  e.rotation.x=side*.37;
@@ -39,6 +51,7 @@ function foxEar(parent,side){
  }
  return bake(e);
 }
+
 export function fox(){
  const root=group(),actor=group(root),body=group(actor,0,.49);
  const shirt=group(body);
@@ -150,6 +163,7 @@ function eyeSet(o,s,x,y,z,size=1){
  oval(e,light(0xffc7cf),.126,0,0,.041,.092,.057);
  oval(e,0x281232,.069,.12,0,.112,.053,.257);
 }
+
 function groundCritter(kind){
  const spider=kind==='p',root=group(),pose=group(root),body=group(pose);
  const dark=spider?0x251437:0x49271e, shell=spider?0x7143a7:0xb96831, accent=spider?0xec95f9:0xe9a258;
@@ -183,23 +197,166 @@ function groundCritter(kind){
  function update(a,t){
    root.position.set(a.x,a.y,.12);
    const arriving=a.origin?Math.min(1,Math.max(0,a.age*2.35)):1;
-   const size=a.size*arriving*(a.catch?1-.48*a.catch:1);
+   const size=a.size*arriving*(a.catch?.86:1);
    const crouch=spider&&a.windup&&!a.catch;
    pose.scale.set(a.face*size,size*(a.flash>0?.76:crouch?.65:1),size);
    pose.rotation.y=-a.face*.64;
-   pose.rotation.z=a.catch?Math.sin(a.catch*13)*.38:spider&&a.attack&&!crouch?.12*a.face:0;
+   pose.rotation.z=a.catch?Math.sin(t*7+a.seed)*.26:spider&&a.attack&&!crouch?.12*a.face:0;
    pose.position.y=crouch?-.12:0;
    const fast=!spider&&(a.age+a.seed*.13)%1.65<.5;
    for(const {leg,phase} of legs)leg.rotation.z=Math.sin(t*(fast?32:17)+a.seed+phase)*(crouch?.1:.34);
    feelers.forEach((f,i)=>f.rotation.y=Math.sin(t*12+i*PI)*.18);
-   trapped.visible=a.catch>0;
-   trapped.scale.setScalar(a.size*(1.12+.043*Math.sin(t*13)));
+   updateBubbleWarning(trapped,a,t);
+ }
+ return {root,update};
+}
+
+function gardenInsect(kind){
+ const moth=kind==='n',root=group(),pose=group(root),body=group(pose);
+ const dark=moth?0x374460:0x321727,cream=0xffefb8,parts=[],legs=[];
+ if(moth){
+   oval(body,dark,-.26,-.04,0,.62,.20,.21,18);
+   oval(body,0xe5edb4,.03,.067,0,.33,.29,.29,18);
+   oval(body,dark,.31,.05,0,.22,.21,.23,18);
+ }else{
+   oval(body,dark,-.18,.035,0,.54,.27,.39,20);
+   oval(body,dark,.39,.015,0,.27,.22,.27,20);
+ }
+ for(const s of [-1,1]){
+   eyeSet(body,s,moth?.48:.565,.064,.125,.54);
+   rope(body,moth?cream:dark,[[.39,.18,s*.13],[.61,.39,s*.23],[moth?.88:.76,.48,s*.29]],.025);
+   if(moth){
+     for(let j=0;j<4;j++)rope(body,cream,[[.58+j*.064,.367+j*.029,s*(.22+j*.018)],[.51+j*.072,.465+j*.032,s*(.35+j*.027)]],.016);
+     const wing=group(pose,-.10,.12,s*.09);
+     oval(wing,0x4e9f99,-.16,.025,s*.38,.44,.049,.54,20).rotation.y=s*.25;
+     oval(wing,0xaceac2,.04,.04,s*.63,.55,.051,.61,20).rotation.y=s*.4;
+     oval(wing,0xe6f9c5,.13,.067,s*.88,.32,.034,.32,16);
+     oval(wing,0x7d5e9d,.11,.087,s*.87,.15,.025,.13,14);
+     oval(wing,cream,.122,.105,s*.9,.055,.018,.052,12);
+     rope(wing,0x68ab99,[[.11,.115,s*.37],[.26,.086,s*.65],[.42,.059,s*.97]],.016);
+     rope(wing,0x8cd6b1,[[-.38,.034,s*.28],[-.60,.022,s*.55],[-.75,0,s*.73]],.055);
+     parts.push({s,part:bake(wing)});
+   }else{
+     const cover=group(pose,-.16,.14,s*.075);
+     oval(cover,shine(0xe63c48),-.09,.05,s*.16,.59,.325,.28,24);
+     for(const [x,y,z,sz] of [[-.36,.267,.218,.088],[-.12,.322,.216,.105],[.14,.278,.219,.079],[-.22,.184,.383,.082],[.09,.163,.372,.058]]){
+       oval(cover,dark,x,y,s*z,sz,.037,sz*.87,14);
+     }
+     parts.push({s,part:bake(cover)});
+     for(let j=0;j<3;j++){
+       const leg=group(pose,(j-1)*.34,-.10,s*.23);
+       rope(leg,dark,[[0,0,0],[(j-1)*.13,-.11,s*.15],[(j-1)*.26,-.47,s*.29]],.042);
+       legs.push({leg,phase:(j+(s===1?1:0))*PI});
+     }
+   }
+ }
+ bake(body);
+ const trapped=bubble(root,0,0,0,1.15);
+ const guard=group(pose);
+ if(!moth){
+   torus(guard,light(0xffc463),-.23,.22,0,.63,.023).rotation.x=PI/2;
+   torus(guard,light(0xffc463),-.23,.28,0,.47,.018).rotation.x=PI/2;
+ }
+ function update(a,t){
+   root.position.set(a.x,a.y,.12);
+   const arriving=a.origin?Math.min(1,Math.max(0,a.age*2.35)):1;
+   const size=a.size*arriving*(a.catch?.86:1);
+   const tucked=!moth&&a.guarded&&!a.catch;
+   pose.scale.set(a.face*size,size*(a.flash>0?.76:tucked?.82:1),size);
+   pose.rotation.y=-a.face*.64;
+   pose.rotation.z=a.catch?Math.sin(t*7+a.seed)*.26:moth&&a.dive?-.17*a.face:0;
+   for(const {s,part} of parts){
+     if(moth)part.rotation.x=-s*(.55+Math.sin(t*(a.dive?36:24)+a.seed)*.66);
+     else{part.rotation.y=s*(tucked?0:.20);part.rotation.x=-s*(tucked?0:.14);}
+   }
+   for(const {leg,phase} of legs){
+     leg.visible=!tucked;
+     leg.rotation.z=Math.sin(t*16+a.seed+phase)*.31;
+   }
+   guard.visible=tucked;
+   updateBubbleWarning(trapped,a,t);
+ }
+ return {root,update};
+}
+
+function centipede(){
+ const root=group(),pose=group(root),segs=[],legs=[];
+ for(let i=0;i<5;i++){
+   const seg=group(pose,.44-i*.28,0,0),body=group(seg);
+   const col=i===0?0x7d1e3b:i%2?0xd9483b:0xf29338;
+   oval(body,col,0,.04,0,.22,.19,.24,16);
+   oval(body,0x3c1528,0,.16,0,.15,.07,.17,12);
+   if(i===0){
+     for(const s of [-1,1]){
+       eyeSet(body,s,.15,.06,.11,.52);
+       rope(body,0xffdf85,[[.14,.14,s*.08],[.34,.26,s*.16],[.52,.22,s*.24]],.022);
+     }
+   }
+   bake(body);
+   for(const s of [-1,1]){
+     const leg=group(seg,0,-.06,s*.19);
+     rope(leg,0x3c1528,[[0,0,0],[0,-.06,s*.12],[0,-.24,s*.18]],.028);
+     legs.push({leg,phase:i*.9+(s===1?PI:0)});
+   }
+   segs.push(seg);
+ }
+ const trapped=bubble(root,0,0,0,1.18);
+ function update(a,t){
+   root.position.set(a.x,a.y,.12);
+   const arriving=a.origin?Math.min(1,Math.max(0,a.age*2.35)):1;
+   const size=a.size*arriving*(a.catch?.86:1);
+   pose.scale.set(a.face*size,size*(a.flash>0?.76:1),size);
+   pose.rotation.y=-a.face*.64;
+   pose.rotation.z=a.catch?Math.sin(t*7+a.seed)*.26:0;
+   segs.forEach((seg,i)=>{
+     seg.position.y=Math.abs(Math.sin(t*13+a.seed-i*.8))*.055;
+     seg.position.z=Math.sin(t*10+a.seed-i*.9)*.06;
+   });
+   for(const {leg,phase} of legs)leg.rotation.z=Math.sin(t*22+a.seed+phase)*.42;
+   updateBubbleWarning(trapped,a,t);
+ }
+ return {root,update};
+}
+
+function wasp(){
+ const root=group(),pose=group(root),body=group(pose);
+ for(let i=0;i<4;i++){
+   oval(body,i%2?0x221728:0xffca28,-.22-i*.15,-.03-i*.03,0,.17-i*.02,.18-i*.02,.18-i*.02,16);
+ }
+ cyl(body,0x221728,-.76,-.14,0,.004,.22,.05,8).rotation.z=1.35;
+ oval(body,0x2b1d33,.06,.04,0,.22,.2,.2,16);
+ oval(body,0xffca28,.32,.06,0,.17,.18,.18,16);
+ for(const s of [-1,1]){
+   eyeSet(body,s,.42,.08,.11,.58);
+   rope(body,0x221728,[[.35,.2,.08*s],[.48,.36,.15*s],[.62,.34,.21*s]],.02);
+ }
+ bake(body);
+ const wings=[];
+ for(const s of [-1,1]){
+   const w=group(pose,-.02,.22,.11*s);
+   oval(w,glass,-.08,.24,.22*s,.14,.42,.06,14).rotation.x=s*.45;
+   wings.push(w);
+ }
+ const trapped=bubble(root,0,0,0,1.12);
+ function update(a,t){
+   root.position.set(a.x,a.y,.12);
+   const arriving=a.origin?Math.min(1,Math.max(0,a.age*2.35)):1;
+   const size=a.size*arriving*(a.catch?.86:1);
+   pose.scale.set(a.face*size,size*(a.flash>0?.76:1),size);
+   pose.rotation.y=-a.face*.64;
+   pose.rotation.z=a.catch?Math.sin(t*7+a.seed)*.26:a.dash?-.32*a.face:Math.sin(t*14+a.seed)*.06;
+   pose.position.y=Math.sin(t*16+a.seed)*.06;
+   wings.forEach((v,i)=>v.rotation.x=(i*2-1)*(.45+Math.sin(t*48)*.72));
+   updateBubbleWarning(trapped,a,t);
  }
  return {root,update};
 }
 
 export function insect(kind){
+ if(kind==='c')return centipede();
+ if(kind==='w')return wasp();
  if(kind==='p'||kind==='r')return groundCritter(kind);
+ if(kind==='n'||kind==='l')return gardenInsect(kind);
  const root=group(),pose=group(root),o=group(pose),beetle=kind==='b',fly=kind==='f',spit=kind==='q';
  const shell=beetle?0x9f214c:spit?0x247477:fly?0x6944ac:0x65317d;
  const skin=0x351845,tip=spit?light(0x73ffb6):red;
@@ -239,15 +396,14 @@ export function insect(kind){
  function update(a,t){
    root.position.set(a.x,a.y,.12);
    const arriving=a.origin?Math.min(1,Math.max(0,a.age*2.35)):1;
-   const size=a.size*arriving*(a.catch?1-.48*a.catch:1);
+   const size=a.size*arriving*(a.catch?.86:1);
    pose.scale.set(a.face*size,size*(a.flash>0?.76:1),size);
    pose.rotation.y=-a.face*.64;
-   pose.rotation.z=a.catch?Math.sin(a.catch*13)*.38:Math.sin(t*12+a.seed)*.039;
+   pose.rotation.z=a.catch?Math.sin(t*7+a.seed)*.26:Math.sin(t*12+a.seed)*.039;
    pose.position.y=fly?Math.sin(t*10+a.seed)*.065:Math.abs(Math.cos(t*10+a.seed))*.047;
    legs.forEach((l,i)=>l.rotation.z=Math.sin(t*14+a.seed+i*PI)*.36);
    wings.forEach((v,i)=>v.rotation.x=(i*2-1)*(.49+Math.sin(t*39)*.67));
-   shellBubble.visible=a.catch>0;
-   shellBubble.scale.setScalar(a.size*(1.12+.043*Math.sin(t*13)));
+   updateBubbleWarning(shellBubble,a,t);
  }
  return {root,update};
 }

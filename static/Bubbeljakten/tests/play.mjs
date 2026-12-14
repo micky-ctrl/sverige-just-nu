@@ -101,8 +101,8 @@ function checks(){
    for(let n=0;n<95;n++)g.tick(STEP,{});
    assert.equal(g.kills,count);
  }
- // The two new enemies appear in nests without changing the boss waves.
- for(const kind of ['p','r'])assert.ok(waves.slice(0,EXIT).flat().join('').includes(kind));
+ // Extra enemies appear in nests without changing the queen's waves.
+ for(const kind of ['p','r','n','l'])assert.ok(waves.slice(0,EXIT).flat().join('').includes(kind));
  {
    const g=new Game();
    const spider=g.spawn('p',3,.55),roach=g.spawn('r',6,.57);
@@ -117,6 +117,25 @@ function checks(){
    const speeds=[];
    for(let i=0;i<190;i++){const x=roach.x;g.enemies(STEP);if(roach.x>1)speeds.push((x-roach.x)/STEP);}
    assert.ok(Math.max(...speeds)>3&&Math.min(...speeds)<1.2);
+ }
+ {
+   const g=new Game();
+   const moth=g.spawn('n',7,3.3), ladybug=g.spawn('l',4,.56);
+   let lo=Infinity,hi=-Infinity,sawGuard=false,sawOpen=false;
+   for(let i=0;i<420;i++){
+     g.enemies(STEP);
+     lo=Math.min(lo,moth.y);hi=Math.max(hi,moth.y);
+     if(ladybug.guarded)sawGuard=true;else sawOpen=true;
+   }
+   assert.ok(lo<1.6&&hi>2.9,'Moth should dive and climb back up');
+   assert.ok(sawGuard&&sawOpen,'Ladybug should close and reopen its shell');
+   const shot=()=>{
+     g.shots=[{x:ladybug.x,y:ladybug.y,age:0,target:ladybug,vx:0,vy:0}];
+     g.shoot(STEP,{});
+   };
+   ladybug.guarded=true;shot();assert.equal(ladybug.hits,2);
+   ladybug.guarded=false;shot();assert.equal(ladybug.hits,1);
+   shot();assert.ok(ladybug.catch>0);
  }
  // Test the boss with the spray missing, with the shield active, out of range,
  // after a missed opening, and after losing the last heart in phase two.

@@ -3,8 +3,11 @@ import {buildCourse,clamp,waves,EXIT,SPEED,WIDE,LEDGE_DEPTH} from './course.js';
 const kindData={
  g:{size:.79,hits:1,speed:2.3}, f:{size:.72,hits:1,speed:2.15},
  b:{size:1.26,hits:3,speed:1.55}, q:{size:1,hits:2,speed:1.22},
- p:{size:.92,hits:1,speed:1.33}, r:{size:.97,hits:2,speed:1.48}
+ p:{size:.92,hits:1,speed:1.33}, r:{size:.97,hits:2,speed:1.48},
+ n:{size:.88,hits:1,speed:1.85}, l:{size:.94,hits:2,speed:1.66},
+ c:{size:1.05,hits:2,speed:2.05}, w:{size:.82,hits:1,speed:2.45}
 };
+const BUBBLE_DURATION = 4.8; // Sekunder innan insekten bryter sig ut ur bubblan
 const toward=(a,b,d)=>a+clamp(b-a,-d,d);
 const dist=(a,x,y)=>Math.hypot(a.x-x,a.y-y);
 const FOX_HEIGHT=2.94, FOOT_RADIUS=.21, HEAD_RADIUS=.84;
@@ -144,7 +147,7 @@ export class Game{
  spawn(kind,x,y,pad=null,origin=null){
    const d=kindData[kind],n=this.bugs.length;
    const bug={kind,size:d.size,hits:d.hits,speed:d.speed,home:x,x,y,pad,origin,
-     age:0,seed:n*2.48+x,fire:.45+(n%3)*.2,face:-1,flash:0,catch:0,dx:x,dy:y};
+     age:0,seed:n*2.48+x,fire:.45+(n%3)*.2,face:-1,flash:0,catch:0,angry:0,dx:x,dy:y};
    if(origin){bug.x=origin.x;bug.y=origin.y}
    this.bugs.push(bug);return bug;
  }
@@ -164,7 +167,8 @@ export class Game{
    for(let j=0;j<list.length;j++){
      let u=(j*5+r.wave*7+this.next*3)%13, x=root+2+u*(boss?.86:1.04);
      if(Math.abs(x-this.p.x)<3.25)x=root+(this.p.x>root+7?2+j*.82:(boss?12:15)-j*.8);
-     const kind=list[j], y=kind==='f'?2.55+j%3*.55:kindData[kind].size*.59;
+     const kind=list[j];
+     const y=(kind==='n'||kind==='w')?3.15+j%3*.32:kind==='f'?2.55+j%3*.55:kindData[kind].size*.59;
      const b=this.spawn(kind,x,y,null,origin);b.age=-j*.166;
    }
    r.wave++;r.timer=boss?4.05:(this.next<3?2.75:3.41);
@@ -180,7 +184,8 @@ export class Game{
      for(const g of this.level.guards){
        if(!g.active&&g.x<p.x+16&&g.pad.section===this.next){
          g.active=true;
-         this.spawn(g.kind,g.x,g.pad.y+(g.kind==='f'?2.4:kindData[g.kind].size*.59),g.pad);
+         const flyHeight=(g.kind==='f'||g.kind==='w')?2.4:kindData[g.kind].size*.59;
+         this.spawn(g.kind,g.x,g.pad.y+flyHeight,g.pad);
        }
      }
      return;
@@ -236,30 +241,87 @@ export class Game{
    const p=this.p,t=this.time;
    for(const a of this.bugs){
      a.age+=dt;a.flash-=dt;
+     if(a.angry>0)a.angry-=dt;
+
+     // --- FÅNGAD I BUBBLA ---
      if(a.catch>0){
-       a.catch+=dt;a.y+=dt*1.65;
-       if(a.catch>=.78){a.dead=true;this.kills++;this.effect('pop',a.x,a.y)}
+       a.catch+=dt;
+       const ceiling=(a.pad?.y||0)+3.15;
+       if(a.y<ceiling)a.y=Math.min(ceiling,a.y+dt*.82);
+       a.x+=Math.sin(t*3.2+a.seed)*dt*.45;
+       if(a.pad)a.x=clamp(a.x,a.pad.x+.3,a.pad.x+a.pad.w-.3);
+       else if(this.round)a.x=clamp(a.x,this.gate.x+.5,this.gate.end-.5);
+
+       // Räven måste röra vid bubblan för att spräcka den
+       const touchX=Math.abs(p.x-a.x)<a.size*.68+.58;
+       const touchY=a.y+a.size*.68>p.y-.05 && a.y-a.size*.68<p.y+2.55;
+       if(touchX&&touchY){
+         a.dead=true;
+         this.kills++;
+         this.score+=2;
+         this.effect('pop',a.x,a.y);
+         if(!p.platform&&p.vy<5.5){p.vy=6.4;p.extra=true;}
+         continue;
+       }
+
+       // Om tiden går ut bryter sig fienden fri ur bubblan
+       if(a.catch>=BUBBLE_DURATION){
+         a.catch=0;
+         a.hits=kindData[a.kind].hits;
+         a.angry=4.0;
+         a.flash=.3;
+         if(a.kind!=='f'&&a.kind!=='n'&&a.kind!=='w'){
+           a.y=(a.pad?.y||0)+a.size*.59;
+         }
+         this.effect('escape',a.x,a.y);
+         this.once('pop_tip','Rör vid bubblorna innan insekterna bryter sig ut!',3.6);
+       }
        continue;
      }
+
      if(a.origin&&a.age<1.05){
        const f=clamp(a.age/1.05,0,1);
        a.x=a.origin.x+(a.dx-a.origin.x)*f;
        a.y=a.origin.y+(a.dy-a.origin.y)*f+Math.sin(f*Math.PI)*2.65;
        continue;
      }
+
      const dx=p.x-a.x,dy=p.y+.79-a.y;
      const onPad=a.pad;
      if(onPad&&dx>13){a.dead=true;continue}
      const chase=!onPad||Math.abs(dx)<6;
      const mid=chase?p.x:a.home+Math.sin(t*1.5+a.seed)*1.25;
+     const rage=a.angry>0?1.35:1;
      a.face=Math.sign(mid-a.x)||a.face;
+
      if(a.kind==='f'){
-       a.x=toward(a.x,mid,dt*a.speed);
+       a.x=toward(a.x,mid,dt*a.speed*rage);
        const goal=chase?p.y+1.32+Math.sin(a.age*2.55+a.seed)*.99:a.dy+.4*Math.sin(a.age*3);
-       a.y=toward(a.y,goal,dt*2.4);
+       a.y=toward(a.y,goal,dt*2.4*rage);
+     }else if(a.kind==='n'){
+       const phase=(a.age+a.seed*.07)%3.45;
+       a.dive=phase>=1.55&&phase<2.35;
+       const low=a.dive?Math.sin((phase-1.55)*Math.PI/.8):0;
+       const hover=3.12+Math.sin(a.age*3+a.seed)*.31;
+       a.x=toward(a.x,mid,dt*a.speed*rage*(a.dive?2.45:.65));
+       a.y=toward(a.y,hover+(1.02-hover)*low,dt*6.2);
+     }else if(a.kind==='w'){
+       // Geting (w) - hovrar och gör snabba utfall i sidled
+       const cycle=(a.age+a.seed*.19)%2.7;
+       a.dash=chase&&cycle>1.75&&cycle<2.25;
+       if(a.dash){
+         a.x+=a.face*a.speed*2.35*rage*dt;
+         a.y=toward(a.y,p.y+1.05,dt*4.5);
+       }else{
+         a.x=toward(a.x,mid,dt*a.speed*.7*rage);
+         const hover=(onPad?.y||0)+2.15+Math.sin(a.age*5.5+a.seed)*.38;
+         a.y=toward(a.y,hover,dt*3.2);
+       }
+       if(onPad)a.x=clamp(a.x,onPad.x+.3,onPad.x+onPad.w-.3);
+       else if(this.round)a.x=clamp(a.x,this.gate.x+.35,this.gate.end-.35);
      }else{
        const reach=Math.abs(dx), wantsPounce=a.kind==='p'&&chase&&reach>1.3&&reach<4.4;
-       let lift=0, step=a.speed;
+       let lift=0, step=a.speed*rage;
        if(a.kind==='p'){
          a.cooldown=(a.cooldown??.55)-dt;
          if(!a.attack&&a.cooldown<=0&&wantsPounce)a.attack={time:0,dir:a.face};
@@ -279,6 +341,12 @@ export class Game{
        }else{
          const scurry=(a.age+a.seed*.13)%1.65;
          if(a.kind==='r'&&chase)step*=scurry<.5?2.9:.62;
+         // Tusenfot (c) - pulserande fartvågor
+         if(a.kind==='c')step*=(1+.55*Math.sin(a.age*7+a.seed));
+         if(a.kind==='l'){
+           a.guarded=(a.age+a.seed*.07)%2.65>=1.76;
+           if(a.guarded)step*=.19;
+         }
          if(a.kind==='b'&&a.age%4>3)step*=2.45;
          if(a.kind!=='q'||reach>5)a.x=toward(a.x,mid,step*dt);
        }
@@ -332,8 +400,14 @@ export class Game{
      s.x+=dt*s.vx;s.y+=dt*s.vy;
      if(!a)a=targets.find(b=>!b.catch&&dist(b,s.x,s.y)<.23+.46*b.size);
      if(a&&!a.catch&&dist(a,s.x,s.y)<.27+.54*a.size){
-       s.age=2;a.hits--;a.flash=.16;
-       if(a.hits<=0){a.catch=.001;this.effect('trap',a.x,a.y)}
+       s.age=2;
+       if(a.guarded){this.effect('hit',a.x,a.y);continue;}
+       a.hits--;a.flash=.16;
+       if(a.hits<=0){
+         a.catch=.001;
+         this.effect('trap',a.x,a.y);
+         this.once('catch_tip','Skynda dig och rör vid bubblan innan den spricker!',3.6);
+       }
        else this.effect('hit',a.x,a.y);
      }
    }

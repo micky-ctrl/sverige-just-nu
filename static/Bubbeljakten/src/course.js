@@ -12,32 +12,36 @@ const LEDGE_RISE = 3.5 + LEDGE_DEPTH;
 // Each cell gives the gap, the landing width, the height in half-steps and
 // an optional feature. A trailing + adds a bonus ledge. Keep the space
 // above spike jumps, trampolines and moving platforms clear.
+// Nya fiendekoder: c = tusenfot (centipede), w = geting (wasp)
 const trails = [
  '192 283f+ 270 194g 284+ 270f 190 280g+',
- '283+ 275p 172 280! 263+ 275f 193+ 270b',
- '180s 577f 263+ 270g 183! 264+ 162f 280',
- '293b 260+ 263m 177f 275+ 282! 260 294g+ 270',
+ '283+ 275p 172 280! 263+ 275c 193+ 270b',
+ '180s 577f 263+ 270g 183! 264+ 162w 280',
+ '293b 260+ 263m 177f 275+ 282! 260 294c+ 270',
 
- '280+ 183! 266f 274r+ 170s 570 274+ 263! 180g',
- '173m 265f+ 171! 274m 277b 272+ 183g 266 270+',
- '280s 578 276f 262! 173+ 276m 163f 271! 290b+',
+ '280+ 183! 266w 274r+ 170s 570 274+ 263! 180g',
+ '173m 265f+ 171! 274m 277l 272+ 183c 266 270+',
+ '280s 578 276w 262! 173+ 276m 163f 271! 290b+',
  '283+ 276b 271 160s 577f 266m 272+ 283! 260 180+',
 
- '184f 265m 162! 274+ 276q 270s 576p 172+ 280!',
- '270! 164m 267 275q 162+ 170s 577f 274! 270b+',
+ '184w 265m 162! 274+ 276q 270s 576p 172+ 280!',
+ '270! 164m 267 275q 162+ 170s 577c 274! 270b+',
  '183g+ 276 263m 270! 164+ 277q 275m 172 180s 570+',
- '270q 183! 265m 277b 274 170s 579f 275 271! 180q+'
+ '270q 183! 265m 277b 274 170s 579w 275 271! 180q+'
 ];
+
 // g = skitterer, f = winged, b = armored beetle, q = spitter, p = spider, r = roach.
+// n = moth, l = ladybug, c = centipede, w = wasp.
 // The order within each wave determines where the bugs enter the nest.
 export const waves = [
- ['g','fg','gpf'], ['fg','ggr','bf'], ['pgf','ffg','bgg'], ['bf','frfg','bpf'],
- ['pffg','rfg','ggbb'], ['qfg','bffp','gbqf'], ['bfgr','qggf','fbfb'], ['bprg','ffqb','gbqbg'],
- ['qfbf','prbq','bgfbf'], ['grbff','fqbfg','bbqp'], ['bffbp','grbqq','fgbbf'], ['fprbq','gbfbq','bbfqfg'],
- ['ggbff','fbfgb','fbqgg','gbbqf'],
- ['fgbfq','bgfbg','fggbqf','bqbfg'],
- ['bgfgbf','fqbbg','ffggbq','bbqfgf']
+ ['g','fg','gpf'], ['fg','gcr','bf'], ['pgf','ffg','cgg'], ['bf','fwfg','bpf'],
+ ['pnfg','rfg','ggcb'], ['qfg','blfp','gbqf'], ['bfcr','qgnw','flfb'], ['bprg','nfqb','glqcg'],
+ ['qnbf','prbq','blfwf'], ['grbnf','wqbfg','lbqp'], ['bffbp','grlqq','cgnbf'], ['fprbq','gnwbq','blfqfg'],
+ ['ggbff','fbfgb','fbqcg','gbbqf'],
+ ['wgbfq','bgfbg','fggbqf','bqbfg'],
+ ['bgfgbf','fqbbg','ffggbq','bbqwfg']
 ];
+
 export function buildCourse(){
  const pads=[], ledges=[], buttons=[], gates=[], goods=[], pins=[], signs=[], guards=[];
  const floor=(x,w,y,kind='land',section=0)=>{
@@ -66,7 +70,7 @@ export function buildCourse(){
      const pad=floor(x+Number(gap),+w,base,kind==='m'?'lift':kind==='s'?'spring':(j+i)%4===1?'float':'land',i);
      x=pad.x+pad.w;
      if(kind==='!') pins.push({x:x-pad.w*.44,y:base,w:1.45});
-     if(kind && 'gfbqpr'.includes(kind)) guards.push({pad,kind,x:x-2.5});
+     if(kind && 'gfbqprlcw'.includes(kind)) guards.push({pad,kind,x:x-2.5});
      if(kind==='s') signs.push({x:pad.x+1.5,y:base,dir:2});
      if(token.endsWith('+')){
        // Both ends need a run-up for the double jump to the upper path.

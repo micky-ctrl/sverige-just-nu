@@ -50,6 +50,7 @@ export class Music{
     case 'shoot':t(334*r,714*r,.082,.063);break;
     case 'hit':case 'trap':t(234*r,978*r,.151,.117);break;
     case 'pop':t(862*r,275*r,.074,.142);t(1136*r,1536*r,.105,.044,'sine',.037);break;
+    case 'escape':t(420,165,.19,.14,'sawtooth');break;
     case 'hurt':t(187,49,.31,.248,'triangle');break;
     case 'coin':t(875*r,886*r,.18,.103);t(1318*r,1318*r,.215,.056,'sine',.052);break;
     case 'lock':case 'hatch':case 'spit':t(152,72,.307,.155,'triangle');break;

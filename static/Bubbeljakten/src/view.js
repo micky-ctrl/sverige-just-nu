@@ -38,6 +38,8 @@ class Effects{
        .065+Math.random()*.121,mist[Math.floor(Math.random()*3)],d+.07,0);
    }else if(name==='pop'||name==='open'||name==='double'){
      this.ring(x,y,name==='open'?2.63:1.04,0x9afffa);this.burst(x,y,pastel,name==='open'?34:16);
+   }else if(name==='escape'){
+     this.ring(x,y,1.15,0xff5d92);this.burst(x,y,dark,14,2.8);
    }else if(name==='upgrade'||name==='phase'){
      this.ring(x,y,3.8,0xffebab);this.burst(x,y,pastel,name==='phase'?97:43,6,true);
    }else if(name==='coin'||name==='heal'||name==='return')this.burst(x,y,bright,8,2);
