@@ -477,22 +477,10 @@
           </div>
         </div>
 
-        <div class="mt-1.5 pt-1.5 border-t border-slate-800/80 shrink-0">
-          <div class="flex items-center justify-between text-[9px] uppercase tracking-wider text-slate-400 font-semibold mb-1">
-            <span>Utlandsförbindelser (Klicka för kabelinfo)</span>
-            <span class="text-slate-500">Positivt = Export från Sverige</span>
-          </div>
-          <div id="interconnectors-strip" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-            <!-- Fylls dynamiskt av JS -->
-          </div>
-        </div>
       </div>
     </section>
 
-    <!-- HÖGERPANEL: SCENARIER & NÄTMUSIK (3 kolumner på desktop) -->
-    <section class="lg:col-span-3 min-h-0 overflow-hidden flex flex-col gap-2 order-3">
-      
-    <!-- HÖGERPANEL: VÄDER, SPOTPRIS, SCENARIER & NÄTMUSIK (3 kolumner på desktop) -->
+    <!-- HÖGERPANEL: VÄDER, SPOTPRIS, UTLANDSFÖRBINDELSER, SCENARIER & NÄTMUSIK (3 kolumner på desktop) -->
     <section class="lg:col-span-3 min-h-0 overflow-hidden flex flex-col gap-2 order-3">
       
       <!-- Panel 1 (Överst): SMHI Väder & Aktiva varningar -->
@@ -528,7 +516,7 @@
       </div>
 
       <!-- Panel 2: Kommande spotpriser (Idag & Imorgon) -->
-      <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-[125px] flex flex-col justify-between gap-1 overflow-hidden">
+      <div class="glass-panel rounded-xl p-2 flex-1 min-h-[108px] flex flex-col justify-between gap-1 overflow-hidden">
         <div class="flex items-center justify-between gap-1 shrink-0">
           <div>
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Spotpris • Idag &amp; Imorgon</h2>
@@ -539,7 +527,7 @@
           </span>
         </div>
 
-        <div class="relative flex-1 min-h-[68px] w-full bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
+        <div class="relative flex-1 min-h-[58px] w-full bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
           <canvas id="price-forecast-canvas" class="w-full h-full block"></canvas>
         </div>
 
@@ -549,20 +537,27 @@
         </div>
       </div>
 
-      <!-- Panel 3 (Ovanför Nätmusik): Driftscenarier & Interaktiva reglage -->
-      <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-1.5 relative shrink-0">
-        <div class="flex items-start justify-between gap-2 border-b border-slate-800/90 pb-1">
+      <!-- Panel 3: Utlandsförbindelser & Sjökablar (Synlig direkt för YouTube-stream) -->
+      <div class="glass-panel rounded-xl p-2 flex flex-col gap-1 shrink-0">
+        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Utlandsförbindelser</h2>
+          <span class="text-[9px] font-mono-tech text-slate-400">+ Export • − Import</span>
+        </div>
+        <div id="interconnectors-strip" class="grid grid-cols-2 gap-1">
+          <!-- Fylls dynamiskt av JS -->
+        </div>
+      </div>
+
+      <!-- Panel 4 (Ovanför Nätmusik): Driftscenarier & Interaktiva reglage -->
+      <div class="glass-panel rounded-xl p-2 flex flex-col gap-1.5 relative shrink-0">
+        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1">
           <div>
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Driftläge &amp; Simulering</h2>
-            <p class="text-[10px] text-slate-400 leading-tight" id="sim-panel-subtitle">Testa hur väder och förbrukning påverkar nätet</p>
+            <p id="sim-panel-subtitle" class="text-[9px] text-slate-400 leading-tight">Testa hur väder och förbrukning påverkar nätet</p>
           </div>
-          <div class="flex items-center bg-slate-950/90 border border-slate-800 rounded-md p-0.5 text-[9px] font-bold shrink-0">
-            <button id="seg-live" onclick="setPreferredMode('live')" class="px-1.5 py-0.5 rounded transition cursor-pointer text-slate-400 hover:text-slate-200">
-              LIVE
-            </button>
-            <button id="seg-sim" onclick="setPreferredMode('simulator')" class="px-1.5 py-0.5 rounded transition cursor-pointer bg-amber-500/25 text-amber-300">
-              SIM
-            </button>
+          <div class="flex items-center bg-slate-950/90 border border-slate-800 rounded-md p-0.5 text-[9px] font-bold">
+            <button id="seg-live" onclick="setPreferredMode('live')" class="px-1.5 py-0.5 rounded transition cursor-pointer text-slate-400 hover:text-slate-200">LIVE</button>
+            <button id="seg-sim" onclick="setPreferredMode('simulator')" class="px-1.5 py-0.5 rounded transition cursor-pointer bg-amber-500/25 text-amber-300">SIM</button>
           </div>
         </div>
 
@@ -1177,12 +1172,12 @@
           subline.textContent = `Live-data från Svenska kraftnät (${state.svkTimestamp}) & ${state.freqSource}`;
         }
 
-        segLive.className = 'px-1.5 py-0.5 rounded transition cursor-pointer bg-emerald-500/25 text-emerald-300';
-        segSim.className = 'px-1.5 py-0.5 rounded transition cursor-pointer text-slate-400 hover:text-slate-200';
+        if (segLive) segLive.className = 'px-1.5 py-0.5 rounded transition cursor-pointer bg-emerald-500/25 text-emerald-300';
+        if (segSim) segSim.className = 'px-1.5 py-0.5 rounded transition cursor-pointer text-slate-400 hover:text-slate-200';
 
-        lockBanner.classList.remove('hidden');
-        controlsWrap.classList.add('opacity-40', 'pointer-events-none', 'select-none');
-        simSubtitle.textContent = 'Låst i realtidsläge (data från /api/grid)';
+        if (lockBanner) lockBanner.classList.remove('hidden');
+        if (controlsWrap) controlsWrap.classList.add('opacity-40', 'pointer-events-none', 'select-none');
+        if (simSubtitle) simSubtitle.textContent = 'Låst i realtidsläge (data från /api/grid)';
       } else {
         btn.className = 'flex items-center gap-2 bg-amber-500/15 border border-amber-500/45 hover:border-amber-400 px-2.5 py-1 rounded-full transition-all cursor-pointer';
         dot.className = 'w-2 h-2 rounded-full bg-amber-400 sim-dot inline-block';
@@ -1193,12 +1188,12 @@
           ? 'Manuellt simulatorläge aktivt • Live-data finns tillgänglig via växlaren'
           : 'Synkront nordiskt elnät • Elområden SE1–SE4 • Utlandsförbindelser & systemfrekvens';
 
-        segLive.className = 'px-1.5 py-0.5 rounded transition cursor-pointer text-slate-400 hover:text-slate-200';
-        segSim.className = 'px-1.5 py-0.5 rounded transition cursor-pointer bg-amber-500/25 text-amber-300';
+        if (segLive) segLive.className = 'px-1.5 py-0.5 rounded transition cursor-pointer text-slate-400 hover:text-slate-200';
+        if (segSim) segSim.className = 'px-1.5 py-0.5 rounded transition cursor-pointer bg-amber-500/25 text-amber-300';
 
-        lockBanner.classList.add('hidden');
-        controlsWrap.classList.remove('opacity-40', 'pointer-events-none', 'select-none');
-        simSubtitle.textContent = 'Testa hur väder och förbrukning påverkar nätet';
+        if (lockBanner) lockBanner.classList.add('hidden');
+        if (controlsWrap) controlsWrap.classList.remove('opacity-40', 'pointer-events-none', 'select-none');
+        if (simSubtitle) simSubtitle.textContent = 'Testa hur väder och förbrukning påverkar nätet';
       }
     }
 
@@ -1639,22 +1634,30 @@
       document.getElementById('snitt2-pct').textContent = `${snitt2Pct} % utnyttjad`;
 
       const interEl = document.getElementById('interconnectors-strip');
-      interEl.innerHTML = interconnectors.map(c => {
-        const isExp = c.mw >= 0;
-        const isSelected = state.selectedEntity && state.selectedEntity.cable && state.selectedEntity.id === c.id;
-        const utilPct = Math.min(100, Math.round((Math.abs(c.mw) / (c.maxMw || 1000)) * 100));
-        return `
-          <button onclick="selectCableById('${c.id}')" title="Klicka för detaljer om ${c.cable} (${c.name})" class="text-center rounded-md px-1.5 py-0.5 border transition cursor-pointer ${isSelected ? 'bg-cyan-500/20 border-cyan-400' : 'bg-slate-900/80 border-slate-800/90 hover:border-slate-600'}">
-            <div class="text-[9px] font-bold text-slate-200 truncate">${c.name}</div>
-            <div class="font-mono-tech text-[10px] font-bold ${isExp ? 'text-cyan-400' : 'text-amber-400'}">
-              ${formatMW(c.mw, true)}
-            </div>
-            <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-0.5">
-              <div class="${isExp ? 'bg-cyan-400' : 'bg-amber-400'} h-full rounded-full" style="width: ${utilPct}%"></div>
-            </div>
-          </button>
-        `;
-      }).join('');
+      if (interEl) {
+        interEl.innerHTML = interconnectors.map(c => {
+          const isExp = c.mw >= 0;
+          const isSelected = state.selectedEntity && state.selectedEntity.cable && state.selectedEntity.id === c.id;
+          const utilPct = Math.min(100, Math.round((Math.abs(c.mw) / (c.maxMw || 1000)) * 100));
+          return `
+            <button onclick="selectCableById('${c.id}')" title="${c.route} • Max ${formatMW(c.maxMw)}" class="text-left rounded-md px-2 py-1 border transition cursor-pointer ${isSelected ? 'bg-cyan-500/20 border-cyan-400' : 'bg-slate-900/80 border-slate-800/90 hover:border-slate-600'}">
+              <div class="flex items-center justify-between gap-1 leading-tight">
+                <span class="text-[10px] font-bold text-slate-100 truncate">${c.name}</span>
+                <span class="font-mono-tech text-[10px] font-bold ${isExp ? 'text-cyan-400' : 'text-amber-400'}">
+                  ${formatMW(c.mw, true)}
+                </span>
+              </div>
+              <div class="flex items-center justify-between text-[8px] text-slate-400 leading-tight mt-0.5">
+                <span class="truncate pr-1">${c.cable}</span>
+                <span class="font-mono-tech shrink-0">${utilPct}%</span>
+              </div>
+              <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-0.5">
+                <div class="${isExp ? 'bg-cyan-400' : 'bg-amber-400'} h-full rounded-full" style="width: ${utilPct}%"></div>
+              </div>
+            </button>
+          `;
+        }).join('');
+      }
 
       updateWeatherWidget();
       updateInspectorCard(netExport);
@@ -2513,12 +2516,15 @@
       });
 
       const slotW = plotW / bars.length;
-      const barW = Math.max(2, slotW - 1.5);
+      const barW = Math.max(1.5, slotW - 1);
+      let drawnTomorrowLabel = false;
+      const drawnHours = new Set();
 
       bars.forEach((b, idx) => {
         const x = padLeft + idx * slotW + (slotW - barW) / 2;
         const bh = Math.max(2, (b.ore / maxScale) * plotH);
         const y = padTop + plotH - bh;
+        const isWholeHour = typeof b.label === 'string' && b.label.endsWith(':00');
 
         if (b.isCurrent || idx === 0) {
           forecastCtx.fillStyle = '#22d3ee';
@@ -2534,10 +2540,11 @@
 
         forecastCtx.fillRect(x, y, barW, bh);
 
-        // Midnattslinje vid kl. 00:00 (övergång Idag -> Imorgon)
-        if (idx > 0 && b.hour === 0) {
+        // Midnattslinje en enda gång vid övergång Idag -> Imorgon
+        if (idx > 0 && b.day === 'Imorgon' && !drawnTomorrowLabel) {
+          drawnTomorrowLabel = true;
           const lineX = padLeft + idx * slotW;
-          forecastCtx.strokeStyle = 'rgba(248, 250, 252, 0.35)';
+          forecastCtx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
           forecastCtx.setLineDash([2, 2]);
           forecastCtx.beginPath();
           forecastCtx.moveTo(lineX, 2);
@@ -2551,10 +2558,12 @@
           forecastCtx.fillText('Imorgon', lineX + 3, 7);
         }
 
-        // Timetiketter längs X-axeln
-        if (idx === 0 || b.hour % 6 === 0) {
+        // Timetiketter längs X-axeln (endast en gång per 6:e heltimme)
+        const hourKey = `${b.day}-${b.hour}`;
+        if (idx === 0 || (isWholeHour && b.hour % 6 === 0 && !drawnHours.has(hourKey))) {
+          drawnHours.add(hourKey);
           forecastCtx.font = '8px "JetBrains Mono", monospace';
-          forecastCtx.fillStyle = idx === 0 ? '#67e8f9' : 'rgba(148, 163, 184, 0.8)';
+          forecastCtx.fillStyle = idx === 0 ? '#67e8f9' : 'rgba(148, 163, 184, 0.85)';
           forecastCtx.textAlign = 'center';
           forecastCtx.fillText(idx === 0 ? 'Nu' : `${String(b.hour).padStart(2, '0')}`, x + barW / 2, h - 5);
         }
