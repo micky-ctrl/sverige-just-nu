@@ -317,16 +317,15 @@
       </div>
 
       <!-- Panel 2: Elområden SE1–SE4 -->
-      <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-1.5 overflow-hidden">
+      <div class="glass-panel rounded-xl p-2 flex flex-col gap-1.5 shrink-0">
         <div class="flex items-center justify-between border-b border-slate-800/90 pb-1 shrink-0">
           <div>
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Elområden (SE1 – SE4)</h2>
-            <p class="text-[10px] text-slate-400 leading-tight">Balans, spotpris &amp; strömavbrott</p>
           </div>
-          <span class="text-[9px] font-mono-tech text-slate-400 bg-slate-800/80 px-1.5 py-0.5 rounded">MW / Hushåll</span>
+          <span class="text-[9px] font-mono-tech text-slate-400 bg-slate-800/80 px-1.5 py-0.5 rounded">Balans • Pris • Avbrott</span>
         </div>
 
-        <div id="bidding-zones-list" class="flex-1 min-h-0 flex flex-col justify-evenly gap-1">
+        <div id="bidding-zones-list" class="flex flex-col gap-1">
           <!-- SE1-SE4 kort genereras via JS -->
         </div>
 
@@ -346,6 +345,30 @@
             <span>Kapacitet: 7 300 MW</span>
             <span id="snitt2-pct">74 % utnyttjad</span>
           </div>
+        </div>
+      </div>
+
+      <!-- Panel 3: Snittpris de senaste 72 timmarna -->
+      <div class="glass-panel rounded-xl p-2 flex-1 min-h-[115px] flex flex-col justify-between gap-1 overflow-hidden">
+        <div class="flex items-center justify-between shrink-0">
+          <div>
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Snittpris (72 timmar)</h2>
+            <p class="text-[9px] text-slate-400 leading-tight">Sverige SE1–SE4 • öre/kWh</p>
+          </div>
+          <div class="text-right font-mono-tech leading-tight">
+            <span id="price-hist-range" class="text-[9px] text-violet-300 bg-violet-500/15 border border-violet-400/25 px-1.5 py-0.5 rounded">Min — • Max —</span>
+          </div>
+        </div>
+
+        <div class="relative flex-1 min-h-[60px] w-full bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
+          <canvas id="price-history-canvas" class="w-full h-full block"></canvas>
+        </div>
+
+        <div class="flex justify-between text-[9px] font-mono-tech text-slate-500 shrink-0">
+          <span>−72h</span>
+          <span>−48h</span>
+          <span>−24h</span>
+          <span class="text-violet-300">Nu</span>
         </div>
       </div>
 
@@ -378,7 +401,7 @@
         <div id="map-container" class="relative flex-1 h-[380px] sm:h-[440px] lg:h-auto min-h-[260px] w-full rounded-xl bg-[#050811]/90 border border-slate-800/80 overflow-hidden select-none">
           <canvas id="sweden-map-canvas" class="absolute inset-0 w-full h-full block cursor-crosshair"></canvas>
 
-          <div class="absolute bottom-2 left-2 bg-slate-950/85 backdrop-blur-md border border-slate-800/90 rounded-lg p-2 text-[10px] pointer-events-none space-y-0.5 z-10">
+          <div class="absolute top-2 left-2 bg-slate-950/85 backdrop-blur-md border border-slate-800/90 rounded-lg p-2 text-[10px] pointer-events-none space-y-0.5 z-10">
             <div class="font-bold uppercase tracking-wider text-slate-400 text-[9px] mb-0.5">Teckenförklaring</div>
             <div class="flex items-center gap-1.5">
               <span class="w-2 h-2 rounded-full bg-emerald-400/80 border border-emerald-300 inline-block"></span>
@@ -654,6 +677,7 @@
       otherCurrent: 0,
       netExportCurrent: 3250,
       avgPriceOre: 50.4,
+      priceHistory72h: [],
       carbonIntensityG: 14.0,
       costSinceMidnightMsek: 0.0,
       curtailmentActive: false,
@@ -930,6 +954,9 @@
 
       if (typeof prices.average_sweden === 'number') {
         state.avgPriceOre = prices.average_sweden;
+      }
+      if (Array.isArray(prices.history_72h) && prices.history_72h.length > 1) {
+        state.priceHistory72h = prices.history_72h;
       }
 
       if (typeof freq.hz === 'number' && freq.hz > 45 && freq.hz < 55) {
@@ -1262,6 +1289,18 @@
         ((biddingZones.SE1.priceOre + biddingZones.SE2.priceOre + biddingZones.SE3.priceOre + biddingZones.SE4.priceOre) / 4) * 10
       ) / 10;
 
+      // Bygg 72-timmars simuleringsskurva kring aktuellt snittpris
+      const nowHour = new Date().getHours();
+      state.priceHistory72h = Array.from({ length: 72 }, (_, idx) => {
+        const hoursAgo = 71 - idx;
+        const hOfDay = (nowHour - (hoursAgo % 24) + 24) % 24;
+        const diurnal = Math.sin(((hOfDay - 6) / 24) * Math.PI * 2) * 0.28 +
+                        Math.sin(((hOfDay - 17) / 12) * Math.PI * 2) * 0.14;
+        const multiDay = Math.cos(hoursAgo * 0.14) * 0.12;
+        const ore = Math.max(4.0, Math.round(state.avgPriceOre * (1 + diurnal + multiDay) * 10) / 10);
+        return { label: `${String(hOfDay).padStart(2, '0')}h`, ore };
+      });
+
       updatePlantsAndCablesFromState(hydro, netExport);
     }
 
@@ -1424,9 +1463,9 @@
         const tempC = state.weatherTemps[z.id];
         const tempStr = typeof tempC === 'number' ? `${tempC >= 0 ? '+' : ''}${tempC.toFixed(0)}°C` : '';
         return `
-          <button onclick="selectEntityById('${z.id}')" class="w-full text-left px-2 py-1 rounded-lg border transition cursor-pointer ${isSelected ? 'bg-cyan-500/15 border-cyan-400' : 'bg-slate-900/75 border-slate-800 hover:border-slate-700'}">
-            <div class="flex justify-between items-center">
-              <span class="text-[11px] font-bold text-slate-100">${z.name} <span class="text-[9px] font-mono-tech font-normal text-sky-300/80 ml-1">${tempStr}</span></span>
+          <button onclick="selectEntityById('${z.id}')" class="w-full text-left px-2 py-1 rounded-md border transition cursor-pointer ${isSelected ? 'bg-cyan-500/15 border-cyan-400' : 'bg-slate-900/75 border-slate-800 hover:border-slate-700'}">
+            <div class="flex justify-between items-center leading-tight">
+              <span class="text-[11px] font-bold text-slate-100">${z.name} <span class="text-[9px] font-mono-tech font-normal text-sky-300/80">${tempStr}</span></span>
               <div class="flex items-center gap-1.5 font-mono-tech text-[10px]">
                 <span class="text-[9px] font-semibold text-violet-300 bg-violet-500/15 border border-violet-400/25 px-1 rounded">${formatOre(z.priceOre)}</span>
                 <span class="font-bold ${isSurplus ? 'text-emerald-400' : 'text-amber-400'}">
@@ -1434,10 +1473,10 @@
                 </span>
               </div>
             </div>
-            <div class="flex justify-between items-center text-[9px] font-mono-tech text-slate-400 mt-0.5">
-              <span>Prod: ${formatMW(z.prod)} • Förbr: ${formatMW(z.cons)}</span>
+            <div class="flex justify-between items-center text-[9px] font-mono-tech text-slate-400 leading-tight mt-0.5">
+              <span>P: ${formatInt(z.prod)} • F: ${formatInt(z.cons)} MW</span>
               <span class="${hasOutages ? 'text-rose-400 font-semibold' : 'text-slate-500'}">
-                ⚡ ${formatInt(z.outages)} avbrott
+                ⚡ ${formatInt(z.outages)}
               </span>
             </div>
           </button>
@@ -1491,6 +1530,16 @@
         m2El.textContent = `${formatInt(state.totalOutagesHouseholds)} hushåll`;
         m2El.className = state.totalOutagesHouseholds > 0 ? 'text-rose-400 font-bold' : 'text-cyan-400 font-bold';
       } else if (ent.id && biddingZones[ent.id]) {
+        const z = biddingZones[ent.id];
+        titleEl.textContent = z.name;
+        tagEl.textContent = z.region;
+        descEl.textContent = z.desc;
+        m1El.parentElement.querySelector('span').textContent = 'EFFEKTBALANS';
+        m1El.textContent = formatMW(z.net, true);
+        m1El.className = z.net >= 0 ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold';
+        m2El.parentElement.querySelector('span').textContent = 'SPOTPRIS / AVBROTT';
+        m2El.textContent = `${formatOre(z.priceOre)} • ${formatInt(z.outages)} st`;
+        m2El.className = z.outages > 0 ? 'text-rose-400 font-bold' : 'text-violet-300 font-bold';
       } else if (ent.households !== undefined) {
         titleEl.textContent = `Strömavbrott • ${ent.municipality}`;
         tagEl.textContent = `${ent.zone} • ${ent.operator}`;
@@ -1536,6 +1585,8 @@
     const mapCtx = mapCanvas.getContext('2d');
     const freqCanvas = document.getElementById('freq-canvas');
     const freqCtx = freqCanvas.getContext('2d');
+    const priceCanvas = document.getElementById('price-history-canvas');
+    const priceCtx = priceCanvas.getContext('2d');
 
     const zonePolygons = {
       SE1: [
@@ -1581,6 +1632,8 @@
     let mapCssH = 0;
     let freqCssW = 0;
     let freqCssH = 0;
+    let priceCssW = 0;
+    let priceCssH = 0;
 
     function resizeCanvases() {
       const dpr = window.devicePixelRatio || 1;
@@ -1610,12 +1663,28 @@
           freqCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
       }
+
+      const priceParent = priceCanvas ? priceCanvas.parentElement : null;
+      if (priceParent) {
+        const pw = priceParent.clientWidth;
+        const ph = priceParent.clientHeight;
+        if (pw > 0 && ph > 0 && (pw !== priceCssW || ph !== priceCssH)) {
+          priceCssW = pw;
+          priceCssH = ph;
+          priceCanvas.width = Math.round(pw * dpr);
+          priceCanvas.height = Math.round(ph * dpr);
+          priceCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      }
     }
 
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(() => resizeCanvases());
       ro.observe(document.getElementById('map-container'));
       ro.observe(freqCanvas.parentElement);
+      if (priceCanvas && priceCanvas.parentElement) {
+        ro.observe(priceCanvas.parentElement);
+      }
     }
     window.addEventListener('resize', resizeCanvases);
 
@@ -2026,6 +2095,118 @@
       freqCtx.fill();
     }
 
+    function drawPriceHistoryGraph() {
+      if (!priceCanvas) return;
+      if (priceCssW <= 0 || priceCssH <= 0) {
+        resizeCanvases();
+      }
+      const w = priceCssW;
+      const h = priceCssH;
+      if (w <= 0 || h <= 0) return;
+
+      priceCtx.clearRect(0, 0, w, h);
+
+      const pts = state.priceHistory72h;
+      if (!pts || pts.length < 2) return;
+
+      const values = pts.map(p => p.ore);
+      const minVal = Math.min(...values);
+      const maxVal = Math.max(...values);
+      const midVal = (minVal + maxVal) / 2;
+
+      const rangeEl = document.getElementById('price-hist-range');
+      if (rangeEl) {
+        rangeEl.textContent = `${Math.round(minVal)}–${Math.round(maxVal)} öre`;
+      }
+
+      const padLeft = 30;
+      const padRight = 8;
+      const padTop = 10;
+      const padBottom = 8;
+      const plotW = Math.max(10, w - padLeft - padRight);
+      const span = Math.max(5, maxVal - minVal);
+      const valToY = v => (h - padBottom) - ((v - minVal) / span) * (h - padTop - padBottom);
+
+      // Horisontella stödlinjer & Y-axelvärden (Max, Medel, Min)
+      const yTicks = [
+        { val: maxVal, y: valToY(maxVal) },
+        { val: midVal, y: valToY(midVal) },
+        { val: minVal, y: valToY(minVal) }
+      ];
+
+      priceCtx.font = '9px "JetBrains Mono", monospace';
+      priceCtx.textAlign = 'right';
+      priceCtx.textBaseline = 'middle';
+
+      yTicks.forEach((tick, i) => {
+        priceCtx.strokeStyle = i === 1 ? 'rgba(148, 163, 184, 0.14)' : 'rgba(167, 139, 250, 0.22)';
+        priceCtx.setLineDash([2, 3]);
+        priceCtx.lineWidth = 1;
+        priceCtx.beginPath();
+        priceCtx.moveTo(padLeft, tick.y);
+        priceCtx.lineTo(w - padRight, tick.y);
+        priceCtx.stroke();
+        priceCtx.setLineDash([]);
+
+        priceCtx.fillStyle = i === 1 ? 'rgba(148, 163, 184, 0.7)' : 'rgba(221, 214, 254, 0.9)';
+        priceCtx.fillText(`${Math.round(tick.val)}`, padLeft - 4, tick.y);
+      });
+
+      // Vertikala dygnslinjer (-48h, -24h)
+      priceCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      priceCtx.setLineDash([2, 3]);
+      priceCtx.lineWidth = 1;
+      [1 / 3, 2 / 3].forEach(frac => {
+        const gx = Math.round(padLeft + plotW * frac);
+        priceCtx.beginPath();
+        priceCtx.moveTo(gx, 0);
+        priceCtx.lineTo(gx, h);
+        priceCtx.stroke();
+      });
+      priceCtx.setLineDash([]);
+
+      // Yta under priskurvan
+      const areaGrad = priceCtx.createLinearGradient(0, 0, 0, h);
+      areaGrad.addColorStop(0, 'rgba(167, 139, 250, 0.34)');
+      areaGrad.addColorStop(1, 'rgba(167, 139, 250, 0.02)');
+
+      priceCtx.beginPath();
+      pts.forEach((p, idx) => {
+        const x = padLeft + (idx / (pts.length - 1)) * plotW;
+        const y = valToY(p.ore);
+        if (idx === 0) {
+          priceCtx.moveTo(x, h);
+          priceCtx.lineTo(x, y);
+        } else {
+          priceCtx.lineTo(x, y);
+        }
+      });
+      priceCtx.lineTo(padLeft + plotW, h);
+      priceCtx.closePath();
+      priceCtx.fillStyle = areaGrad;
+      priceCtx.fill();
+
+      // Själva priskurvan
+      priceCtx.beginPath();
+      pts.forEach((p, idx) => {
+        const x = padLeft + (idx / (pts.length - 1)) * plotW;
+        const y = valToY(p.ore);
+        if (idx === 0) priceCtx.moveTo(x, y);
+        else priceCtx.lineTo(x, y);
+      });
+      priceCtx.strokeStyle = '#c4b5fd';
+      priceCtx.lineWidth = 1.8;
+      priceCtx.stroke();
+
+      // Nuvarande punkt längst till höger
+      const lastX = padLeft + plotW;
+      const lastY = valToY(pts[pts.length - 1].ore);
+      priceCtx.beginPath();
+      priceCtx.arc(lastX, lastY, 3, 0, Math.PI * 2);
+      priceCtx.fillStyle = '#ddd6fe';
+      priceCtx.fill();
+    }
+
     // =========================================================================
     // 7. NÄTMUSIK — WEB AUDIO API SYNTHESIZER
     // =========================================================================
@@ -2202,6 +2383,7 @@
       function animationLoop() {
         drawMap();
         drawFrequencyGraph();
+        drawPriceHistoryGraph();
         requestAnimationFrame(animationLoop);
       }
       requestAnimationFrame(animationLoop);
