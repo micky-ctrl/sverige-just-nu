@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#072e33">
+  <title>Bubbeljakten</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true">
+ <defs>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M5 4Q5 1 8 2.5L21 10Q23.8 12 21 14L8 21.5Q5 23 5 20Z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><rect x="4" y="3" width="6" height="18" rx="2" fill="currentColor"/><rect x="14" y="3" width="6" height="18" rx="2" fill="currentColor"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path fill="currentColor" d="M2 9Q2 8 3 8H6L11 3Q13 2 13 4V20Q13 22 11 21L6 16H3Q2 16 2 15Z"/><g stroke="currentColor" stroke-width="2.3" stroke-linecap="round" fill="none"><path d="M16 8Q20 12 16 16M19 4Q26 12 19 20"/></g></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path fill="currentColor" d="M2 9Q2 8 3 8H6L11 3Q13 2 13 4V20Q13 22 11 21L6 16H3Q2 16 2 15Z"/><path stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M16 9L22 15M16 15L22 9"/></symbol>
+  <symbol id="full" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" d="M3 9V4H9M15 4H21V9M21 15V20H15M9 20H3V15"/></symbol>
+  <symbol id="heart" viewBox="0 0 32 30"><path d="M16 28C12 25 1 17 1 10Q1 2 9 2Q14 2 16 7Q18 2 23 2Q31 2 31 10C31 17 20 25 16 28Z" fill="currentColor" stroke="#712639" stroke-width="1.5"/><path d="M5 10Q6 6 10 6" stroke="#fff0d9" stroke-width="2.6" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="jump" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" d="M4 13L12 5L20 13M12 5V21"/></symbol>
+  <symbol id="bubbles" viewBox="0 0 36 36"><g stroke="#dcfff6" stroke-width="1.5" fill="#39cedb"><circle cx="13" cy="22" r="10"/><circle cx="26" cy="10" r="6"/><circle cx="11" cy="6" r="3"/></g><path d="M7 21Q7 17 12 16M24 9L25 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="can" viewBox="0 0 32 32"><rect x="7" y="10" width="15" height="20" rx="3" fill="#fa6650"/><path fill="#fff3c8" d="M7 16h15v8H7zM8 9l2-4h9l2 4z"/><path fill="#49d6aa" d="M12 1h7v4h-7zM12 18h5v4h-5z"/><path stroke="#bafdd2" stroke-width="1.8" d="M21 3l8-2M21 4l8 3"/></symbol>
+ </defs>
+</svg>
+<main id="frame">
+ <div id="field" hidden>
+   <div id="layers"><img alt="" src="assets/forest.png"><img alt="" src="assets/attic.png"><img alt="" src="assets/cave.png"></div>
+   <canvas id="world" aria-label="Bubbeljakten, ett plattformsäventyr"></canvas>
+   <div class="vignette"></div>
+   <div id="hud">
+     <header><div class="cloth hearts" aria-label="Hälsa" id="hearts"></div><div class="cloth score"><i></i><span id="coins">0</span></div></header>
+     <div id="route" class="cloth"><div id="chapter"></div><div id="track"><div></div></div></div>
+     <div id="loadout"><div class="cloth"><svg><use href="#bubbles"/></svg><span id="power"></span></div><div id="spray" class="cloth" hidden><svg><use href="#can"/></svg><kbd>E</kbd></div></div>
+     <div class="cloth" id="hint" hidden></div>
+     <div id="banner" hidden></div>
+     <div id="ouch"></div>
+     <div id="touch">
+       <div><button data-key="left" class="cloth"><svg style="transform:rotate(-90deg)"><use href="#jump"/></svg></button><button data-key="right" class="cloth"><svg style="transform:rotate(90deg)"><use href="#jump"/></svg></button></div>
+       <div><button data-key="spray" class="cloth" id="touchSpray" hidden><svg><use href="#can"/></svg></button><button data-key="fire" class="cloth"><svg><use href="#bubbles"/></svg></button><button data-key="jump" class="cloth"><svg><use href="#jump"/></svg></button></div>
+     </div>
+   </div>
+ </div>
+ <div id="intro">
+   <img id="cover" src="assets/title.png" alt="Bubbeljakten">
+   <div id="pollen"></div>
+   <div id="options">
+     <button class="cloth primary" id="start"><svg><use href="#play"/></svg>Spela</button>
+     <button class="cloth other" id="help"><i>?</i>Så spelar du</button>
+   </div>
+ </div>
+ <nav>
+   <button id="audio" class="cloth" aria-label="Stäng av ljudet" title="Ljud (M)"><svg><use href="#sound"/></svg></button>
+   <button id="screen" class="cloth" aria-label="Helskärm" title="Helskärm"><svg><use href="#full"/></svg></button>
+   <button id="stop" class="cloth" aria-label="Pausa" title="Pausa (Esc)" hidden><svg><use href="#pause"/></svg></button>
+ </nav>
+ <div id="shade" hidden>
+   <section role="dialog" aria-modal="true" aria-labelledby="heading" class="cloth">
+     <h1 id="heading"></h1>
+     <p id="desc"></p>
+     <div id="manual">
+       <div><span><kbd>A</kbd> <kbd>D</kbd> eller <kbd>←</kbd> <kbd>→</kbd></span><b>Förflytta dig</b></div>
+       <div><span><kbd>Mellanslag</kbd> eller <kbd>↑</kbd></span><b>Hoppa upp till två gånger</b></div>
+       <div><span><kbd>F</kbd> eller vänsterklick</span><b>Håll för att skjuta bubblor</b></div>
+       <div><span><kbd>E</kbd> eller högerklick</span><b>Håll för insektssprej</b></div>
+       <div><span><kbd>Esc</kbd> eller <kbd>P</kbd></span><b>Pausa</b></div>
+       <p>Räven siktar automatiskt. Fånga hela svärmen vid varje flagga för att öppna vägen. Samla 15 guldknappar för att få tillbaka ett hjärta.</p>
+     </div>
+     <div id="results"></div>
+     <div id="actions"><button id="go" class="cloth primary"></button><button id="back" class="cloth"></button></div>
+   </section>
+ </div>
+ <div id="rotate">Vänd skärmen för att spela i liggande läge.</div>
+</main>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
