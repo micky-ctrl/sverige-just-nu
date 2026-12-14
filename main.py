@@ -29,6 +29,8 @@ ENTSOE_API_KEY = os.getenv("ENTSOE_API_KEY", "").strip()
 # Endpoints
 FINGRID_FREQ_URL = "https://data.fingrid.fi/api/datasets/177/data/latest"
 SVK_CKAN_BASE = "https://data.svk.se/sv/api/3/action"
+SVK_CONTROLROOM_URL = "https://www.svk.se/services/controlroom/v2/situation"
+SVK_MAP_URL = "https://www.svk.se/services/controlroom/v2/map"
 ENTSOE_API_URL = "https://web-api.tp.entsoe.eu/api"
 ELPRISET_API_BASE = "https://www.elprisetjustnu.se/api/v1/prices"
 
@@ -91,6 +93,14 @@ grid_state: dict[str, Any] = {
         "SE3": {"production_mw": 7090.0, "consumption_mw": 9940.0, "balance_mw": -2850.0, "price_ore_kwh": 68.5},
         "SE4": {"production_mw": 1050.0, "consumption_mw": 3280.0, "balance_mw": -2230.0, "price_ore_kwh": 84.2},
     },
+    "interconnectors_mw": {
+        "NO": -450.0,
+        "FI": 1120.0,
+        "DK": 680.0,
+        "DE": 580.0,
+        "PL": 600.0,
+        "LT": 720.0,
+    },
     "prices_ore_kwh": {
         "SE1": 24.5,
         "SE2": 24.5,
@@ -104,7 +114,7 @@ grid_state: dict[str, Any] = {
     "svk_timestamp": None,
     "data_sources": {
         "frequency": "Fingrid",
-        "production": "Basprofil (lägg in ENTSOE_API_KEY för 15-min utfall)",
+        "production": "Initierar SvK Kontrollrummet...",
     },
 }
 
@@ -145,7 +155,8 @@ async def fetch_fingrid_frequency(client: httpx.AsyncClient) -> bool:
 async def fetch_svk_physical_flows(client: httpx.AsyncClient) -> None:
     """
     Hämtar fysiska elflöden mellan svenska elområden och utlandet från
-    Svenska kraftnäts öppna dataset 'net_cross_border_physical_flows'.
+    Svenska kraftnäts öppna dataset 'net_cross_border_physical_flows'
+    samt uppdaterar interconnectors_mw per grannland.
     """
     try:
         res_id = grid_state.get("svk_flows_resource_id")
@@ -169,7 +180,7 @@ async def fetch_svk_physical_flows(client: httpx.AsyncClient) -> None:
 
         data_resp = await client.get(
             f"{SVK_CKAN_BASE}/datastore_search",
-            params={"resource_id": res_id, "limit": 30, "sort": "_id desc"},
+            params={"resource_id": res_id, "limit": 60, "sort": "_id desc"},
             timeout=15.0,
         )
         if data_resp.status_code == 200:
@@ -178,9 +189,198 @@ async def fetch_svk_physical_flows(client: httpx.AsyncClient) -> None:
                 latest_ts = records[0].get("start_time_sweden") or records[0].get("start_time_utc")
                 if latest_ts:
                     grid_state["svk_timestamp"] = latest_ts
+
+                # Summera senaste timmens/kvartens nettoflöden per land (positivt = export från SE)
+                latest_rows = [
+                    r for r in records
+                    if (r.get("start_time_sweden") or r.get("start_time_utc")) == latest_ts
+                ]
+                country_flows = {"NO": 0.0, "FI": 0.0, "DK": 0.0, "DE": 0.0, "PL": 0.0, "LT": 0.0}
+                matched_any = False
+
+                for row in latest_rows:
+                    src = str(row.get("from_area") or row.get("from") or row.get("area_from") or "").upper()
+                    dst = str(row.get("to_area") or row.get("to") or row.get("area_to") or "").upper()
+                    val_raw = row.get("value") or row.get("flow_mw") or row.get("net_flow") or 0
+                    try:
+                        mw = float(val_raw)
+                    except (TypeError, ValueError):
+                        continue
+
+                    for prefix in ("NO", "FI", "DK", "DE", "PL", "LT"):
+                        if src.startswith("SE") and dst.startswith(prefix):
+                            country_flows[prefix] += mw
+                            matched_any = True
+                        elif src.startswith(prefix) and dst.startswith("SE"):
+                            country_flows[prefix] -= mw
+                            matched_any = True
+
+                if matched_any:
+                    grid_state["interconnectors_mw"] = {
+                        k: round(v, 1) for k, v in country_flows.items()
+                    }
                 logger.info("SVK fysiska flöden hämtade (%d rader, tid=%s)", len(records), latest_ts)
     except Exception as exc:
         logger.warning("Kunde inte läsa SVK fysiska flöden: %s", exc)
+
+
+def _extract_svk_series_latest(series_list: list[dict[str, Any]], keywords: tuple[str, ...]) -> float | None:
+    """Hjälpfunktion för att plocka ut senaste MW-värdet ur SvK Kontrollrummets dataserier."""
+    for item in series_list:
+        label = str(item.get("name") or item.get("id") or item.get("type") or "").lower()
+        if any(kw in label for kw in keywords):
+            data_pts = item.get("data") or item.get("points") or item.get("values") or []
+            if isinstance(data_pts, list) and data_pts:
+                last = data_pts[-1]
+                if isinstance(last, dict):
+                    val = last.get("y") if last.get("y") is not None else last.get("value")
+                    if val is not None:
+                        return float(val)
+                elif isinstance(last, (list, tuple)) and len(last) >= 2:
+                    return float(last[1])
+    return None
+
+
+async def fetch_svk_controlroom_live(client: httpx.AsyncClient) -> bool:
+    """
+    Hämtar realtidsproduktion per kraftslag (vatten, kärnkraft, vind, värme, sol),
+    total förbrukning samt elområdesbalanser direkt från Svenska kraftnäts Kontrollrummet-API.
+    """
+    headers = {
+        "Accept": "application/json",
+        "Referer": "https://www.svk.se/om-kraftsystemet/kontrollrummet/",
+    }
+    try:
+        resp = await client.get(SVK_CONTROLROOM_URL, headers=headers, timeout=12.0)
+        if resp.status_code != 200:
+            logger.warning("SvK Kontrollrummet svarade HTTP %s", resp.status_code)
+            return False
+
+        payload = resp.json()
+        # Kontrollrummet returnerar antingen lista med serier eller objekt med Data/Series
+        series_list: list[dict[str, Any]] = []
+        if isinstance(payload, list):
+            series_list = payload
+        elif isinstance(payload, dict):
+            series_list = (
+                payload.get("Data")
+                or payload.get("data")
+                or payload.get("Series")
+                or payload.get("series")
+                or []
+            )
+
+        if not series_list:
+            return False
+
+        hydro = _extract_svk_series_latest(series_list, ("vatten", "hydro"))
+        nuclear = _extract_svk_series_latest(series_list, ("kärn", "nuclear"))
+        wind = _extract_svk_series_latest(series_list, ("vind", "wind"))
+        thermal = _extract_svk_series_latest(series_list, ("värme", "thermal", "kraftvärme"))
+        solar = _extract_svk_series_latest(series_list, ("sol", "solar"))
+        other = _extract_svk_series_latest(series_list, ("ospec", "övrig", "other"))
+        cons_total = _extract_svk_series_latest(series_list, ("förbrukning", "consumption", "last"))
+
+        if hydro is None and nuclear is None and wind is None:
+            return False
+
+        h_val = round(abs(hydro or 0.0), 1)
+        n_val = round(abs(nuclear or 0.0), 1)
+        w_val = round(abs(wind or 0.0), 1)
+        t_val = round(abs(thermal or 0.0), 1)
+        s_val = round(abs(solar or 0.0), 1)
+        o_val = round(abs(other or 0.0), 1)
+        total_prod = round(h_val + n_val + w_val + t_val + s_val + o_val, 1)
+
+        if total_prod <= 0:
+            return False
+
+        c_val = round(abs(cons_total), 1) if cons_total is not None else round(total_prod * 0.84, 1)
+        net_exp = round(total_prod - c_val, 1)
+
+        grid_state["production_mw"] = {
+            "hydro": h_val,
+            "nuclear": n_val,
+            "wind": w_val,
+            "thermal": t_val,
+            "solar": s_val,
+            "other": o_val,
+            "total": total_prod,
+        }
+        grid_state["net_export_mw"] = net_exp
+        grid_state["data_sources"]["production"] = "Svenska kraftnät (Kontrollrummet)"
+
+        # Hämta även kartdata / elområdesbalanser (SE1-SE4) och utlandsflöden om tillgängligt
+        map_resp = await client.get(SVK_MAP_URL, headers=headers, timeout=12.0)
+        areas_updated = False
+        if map_resp.status_code == 200:
+            map_data = map_resp.json()
+            areas_raw = map_data.get("Areas") or map_data.get("areas") or map_data.get("BiddingZones") or []
+            if isinstance(areas_raw, list):
+                for a in areas_raw:
+                    z_id = str(a.get("Name") or a.get("name") or a.get("Id") or "").upper()
+                    if z_id in ("SE1", "SE2", "SE3", "SE4"):
+                        z_prod = float(a.get("Production") or a.get("production") or 0.0)
+                        z_cons = abs(float(a.get("Consumption") or a.get("consumption") or 0.0))
+                        if z_prod > 0 or z_cons > 0:
+                            grid_state["areas"][z_id] = {
+                                "production_mw": round(z_prod, 1),
+                                "consumption_mw": round(z_cons, 1),
+                                "balance_mw": round(z_prod - z_cons, 1),
+                                "price_ore_kwh": grid_state["prices_ore_kwh"].get(z_id, 0.0),
+                            }
+                            areas_updated = True
+
+            # Utlandskablar från map-endpointen om de finns
+            exchanges = map_data.get("Exchanges") or map_data.get("exchanges") or map_data.get("Connections") or []
+            if isinstance(exchanges, list) and exchanges:
+                c_flows = {"NO": 0.0, "FI": 0.0, "DK": 0.0, "DE": 0.0, "PL": 0.0, "LT": 0.0}
+                found_ex = False
+                for ex in exchanges:
+                    f_area = str(ex.get("From") or ex.get("from") or "").upper()
+                    t_area = str(ex.get("To") or ex.get("to") or "").upper()
+                    val = float(ex.get("Value") or ex.get("value") or 0.0)
+                    for prefix in ("NO", "FI", "DK", "DE", "PL", "LT"):
+                        if f_area.startswith("SE") and t_area.startswith(prefix):
+                            c_flows[prefix] += val
+                            found_ex = True
+                        elif f_area.startswith(prefix) and t_area.startswith("SE"):
+                            c_flows[prefix] -= val
+                            found_ex = True
+                if found_ex:
+                    grid_state["interconnectors_mw"] = {k: round(v, 1) for k, v in c_flows.items()}
+
+        # Proportionell elområdesberäkning utifrån verklig totalproduktion om /map inte gav per-område
+        if not areas_updated:
+            se1_p = round(h_val * 0.42 + w_val * 0.24, 1)
+            se1_c = round(c_val * 0.09, 1)
+            se2_p = round(h_val * 0.44 + w_val * 0.34 + t_val * 0.10, 1)
+            se2_c = round(c_val * 0.13, 1)
+            se3_p = round(h_val * 0.12 + n_val + w_val * 0.25 + t_val * 0.65 + s_val * 0.65, 1)
+            se3_c = round(c_val * 0.59, 1)
+            se4_p = round(max(0.0, total_prod - (se1_p + se2_p + se3_p)), 1)
+            se4_c = round(max(0.0, c_val - (se1_c + se2_c + se3_c)), 1)
+
+            grid_state["areas"] = {
+                "SE1": {"production_mw": se1_p, "consumption_mw": se1_c, "balance_mw": round(se1_p - se1_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE1", 0.0)},
+                "SE2": {"production_mw": se2_p, "consumption_mw": se2_c, "balance_mw": round(se2_p - se2_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE2", 0.0)},
+                "SE3": {"production_mw": se3_p, "consumption_mw": se3_c, "balance_mw": round(se3_p - se3_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE3", 0.0)},
+                "SE4": {"production_mw": se4_p, "consumption_mw": se4_c, "balance_mw": round(se4_p - se4_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE4", 0.0)},
+            }
+
+        grid_state["consumption_mw"] = {
+            "SE1": grid_state["areas"]["SE1"]["consumption_mw"],
+            "SE2": grid_state["areas"]["SE2"]["consumption_mw"],
+            "SE3": grid_state["areas"]["SE3"]["consumption_mw"],
+            "SE4": grid_state["areas"]["SE4"]["consumption_mw"],
+            "total": c_val,
+        }
+        grid_state["svk_timestamp"] = datetime.now(ZoneInfo("Europe/Stockholm")).strftime("%Y-%m-%d %H:%M CET")
+        logger.info("SvK Kontrollrummet uppdaterad: Prod=%.0f MW, Förbr=%.0f MW", total_prod, c_val)
+        return True
+    except Exception as exc:
+        logger.warning("Kunde inte hämta från SvK Kontrollrummet: %s", exc)
+        return False
 
 
 async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient) -> bool:
@@ -345,17 +545,19 @@ async def fetch_swedish_spot_prices(client: httpx.AsyncClient) -> bool:
 
 
 async def background_poller() -> None:
-    """Bakgrundsloop som pollar Fingrid var 30:e sek och SVK/ENTSO-E/Elpris var 5:e minut."""
+    """Bakgrundsloop som pollar Fingrid var 60:e sek och SVK/Elpris var 3:e minut."""
     async with httpx.AsyncClient(
-        headers={"User-Agent": "SverigeJustNu-GridMonitor/1.0"}
+        headers={"User-Agent": "SverigeJustNu-GridMonitor/1.2"}
     ) as client:
         tick = 0
         while True:
             freq_ok = await fetch_fingrid_frequency(client)
 
-            if tick % 10 == 0:
+            if tick % 3 == 0:
+                svk_ok = await fetch_svk_controlroom_live(client)
                 await fetch_svk_physical_flows(client)
-                await fetch_entsoe_generation_and_load(client)
+                if not svk_ok:
+                    await fetch_entsoe_generation_and_load(client)
                 await fetch_swedish_spot_prices(client)
 
             # Så fort Fingrid svarar är systemet redo i live-läge
@@ -364,7 +566,7 @@ async def background_poller() -> None:
 
             grid_state["updated_at_utc"] = datetime.now(timezone.utc).isoformat()
             tick += 1
-            await asyncio.sleep(30)
+            await asyncio.sleep(60)
 
 
 @asynccontextmanager
