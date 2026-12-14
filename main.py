@@ -169,6 +169,8 @@ grid_state: dict[str, Any] = {
         "SE4": 84.2,
         "average_sweden": 50.4,
         "history_72h": [],
+        "forecast_48h": [],
+        "tomorrow_available": False,
         "source": "Basvärde",
     },
     "net_export_mw": 3350.0,
@@ -752,15 +754,19 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient) -> bool:
 async def fetch_swedish_spot_prices(client: httpx.AsyncClient) -> bool:
     """
     Hämtar aktuellt spotpris (öre/kWh exkl. moms & avgifter) för SE1–SE4,
-    räknar ut snittpriset för Sverige samt bygger en 72-timmars prisgraf
-    de senaste 3 dygnen via elprisetjustnu.se (öppet API).
+    räknar ut snittpriset för Sverige, bygger en 72-timmars prisgraf
+    de senaste 3 dygnen samt hämtar morgondagens spotpriser (släpps kl. 13:00)
+    via elprisetjustnu.se (öppet API).
     """
     now_se = datetime.now(ZoneInfo("Europe/Stockholm"))
+    current_hour_floor = now_se.replace(minute=0, second=0, microsecond=0)
     zone_prices: dict[str, float] = {}
     hourly_buckets: dict[str, list[float]] = {}
+    forecast_buckets: dict[datetime, list[float]] = {}
+    tomorrow_available = False
 
     try:
-        for day_offset in (-2, -1, 0):
+        for day_offset in (-2, -1, 0, 1):
             target_dt = now_se + timedelta(days=day_offset)
             date_path = target_dt.strftime("%Y/%m-%d")
 
@@ -773,6 +779,9 @@ async def fetch_swedish_spot_prices(client: httpx.AsyncClient) -> bool:
                 if not isinstance(entries, list) or not entries:
                     continue
 
+                if day_offset == 1:
+                    tomorrow_available = True
+
                 for entry in entries:
                     start_str = entry.get("time_start")
                     end_str = entry.get("time_end")
@@ -781,9 +790,12 @@ async def fetch_swedish_spot_prices(client: httpx.AsyncClient) -> bool:
 
                     if start_str:
                         t_start = datetime.fromisoformat(start_str)
-                        if t_start <= now_se:
+                        if t_start <= now_se and day_offset <= 0:
                             hour_key = t_start.strftime("%Y-%m-%d %H:00")
                             hourly_buckets.setdefault(hour_key, []).append(ore_val)
+
+                        if t_start >= current_hour_floor and day_offset in (0, 1):
+                            forecast_buckets.setdefault(t_start, []).append(ore_val)
 
                         if day_offset == 0 and end_str:
                             t_end = datetime.fromisoformat(end_str)
@@ -804,6 +816,19 @@ async def fetch_swedish_spot_prices(client: httpx.AsyncClient) -> bool:
                     "ore": round(sum(vals) / len(vals), 1),
                 })
 
+        forecast_48h = []
+        for idx, t_key in enumerate(sorted(forecast_buckets.keys())[:36]):
+            vals = forecast_buckets[t_key]
+            if vals:
+                is_tmrw = t_key.date() > now_se.date()
+                forecast_48h.append({
+                    "hour": t_key.hour,
+                    "label": t_key.strftime("%H:%M"),
+                    "day": "Imorgon" if is_tmrw else "Idag",
+                    "isCurrent": idx == 0,
+                    "ore": round(sum(vals) / len(vals), 1),
+                })
+
         if len(zone_prices) == 4:
             for z, ore_kwh in zone_prices.items():
                 if z in grid_state["areas"]:
@@ -817,12 +842,15 @@ async def fetch_swedish_spot_prices(client: httpx.AsyncClient) -> bool:
                 "SE4": zone_prices["SE4"],
                 "average_sweden": avg_se,
                 "history_72h": history_72h,
+                "forecast_48h": forecast_48h,
+                "tomorrow_available": tomorrow_available,
                 "source": "Elpriset Just Nu (Nord Pool spot)",
             }
             logger.info(
-                "Spotpriser uppdaterade: Snitt %.1f öre/kWh (%d timmar historik)",
+                "Spotpriser uppdaterade: Snitt %.1f öre/kWh (%d h historik, %d h prognos)",
                 avg_se,
                 len(history_72h),
+                len(forecast_48h),
             )
             return True
     except Exception as exc:
