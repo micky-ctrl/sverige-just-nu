@@ -11,7 +11,7 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 load_dotenv()
@@ -211,7 +211,6 @@ def recalculate_derived_metrics() -> None:
     prod = grid_state["production_mw"]
     total_prod = float(prod.get("total") or 0.0)
     if total_prod > 0:
-        # Livscykel-/driftutsläpp per kraftslag (g CO2eq/kWh)
         co2_total_g = (
             float(prod.get("hydro") or 0.0) * 4.0
             + float(prod.get("nuclear") or 0.0) * 6.0
@@ -229,7 +228,6 @@ def recalculate_derived_metrics() -> None:
         area = grid_state["areas"].get(z_id, {})
         cons_mw = float(area.get("consumption_mw") or 0.0)
         ore_kwh = float(area.get("price_ore_kwh") or grid_state["prices_ore_kwh"].get(z_id, 0.0))
-        # MW * 1000 kWh/h * (öre/100 kr) / 1_000_000 Mkr = cons_mw * ore_kwh * 1e-5
         hourly_cost_msek += cons_mw * ore_kwh * 1e-5
 
     grid_state["cost_since_midnight_msek"] = round(hourly_cost_msek * hours_since_midnight, 2)
@@ -924,8 +922,35 @@ async def health_check():
 
 
 if os.path.isdir("static"):
+    # Hitta rätt spelmapp automatiskt (även om GitHub-uppladdning skapat en nästlad undermapp)
+    spel_dir = None
+    for candidate in (
+        os.path.join("static", "Bubbeljakten"),
+        os.path.join("static", "Bubbeljakten", "Bubbeljakten"),
+        os.path.join("static", "spel"),
+    ):
+        if os.path.isfile(os.path.join(candidate, "index.html")):
+            spel_dir = candidate
+            break
+
+    if spel_dir:
+        app.mount("/Bubbeljakten", StaticFiles(directory=spel_dir, html=True), name="bubbeljakten")
+        app.mount("/spel", StaticFiles(directory=spel_dir, html=True), name="spel")
+
     app.mount("/static", StaticFiles(directory="static"), name="static")
 
     @app.get("/")
     async def serve_frontend():
         return FileResponse("static/index.html")
+
+    @app.get("/Bubbeljakten")
+    async def redirect_bubbeljakten():
+        if spel_dir:
+            return RedirectResponse(url="/Bubbeljakten/", status_code=307)
+        return JSONResponse({"detail": "Hittade ingen index.html i static/Bubbeljakten/."}, status_code=404)
+
+    @app.get("/spel")
+    async def redirect_hidden_game():
+        if spel_dir:
+            return RedirectResponse(url="/Bubbeljakten/", status_code=307)
+        return JSONResponse({"detail": "Spelets mapp hittades inte."}, status_code=404)
