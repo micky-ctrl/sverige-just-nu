@@ -316,7 +316,30 @@
         </div>
       </div>
 
-      <!-- Panel 2: Elområden SE1–SE4 -->
+      <!-- Panel 2: Systemfrekvens 50,00 Hz oscilloskop -->
+      <div class="glass-panel rounded-xl p-2 flex flex-col gap-1 shrink-0">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Systemfrekvens (Norden)</h2>
+            <p class="text-[9px] text-slate-400 leading-tight">Målvärde 50,00 Hz (±0,10 Hz normalband)</p>
+          </div>
+          <div class="text-right leading-tight">
+            <div id="panel-freq-val" class="font-mono-tech text-xs font-extrabold text-emerald-400">50,000 Hz</div>
+            <div id="panel-freq-diff" class="font-mono-tech text-[9px] text-slate-400">0,0 mHz avvikelse</div>
+          </div>
+        </div>
+
+        <div class="relative w-full h-14 bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
+          <canvas id="freq-canvas" class="w-full h-full block"></canvas>
+        </div>
+
+        <div class="flex items-center justify-between text-[9px] text-slate-400 font-mono-tech">
+          <span>FCR-N reserv: Aktiv</span>
+          <span id="inertia-val">Svängmassa: 198 GWs</span>
+        </div>
+      </div>
+
+      <!-- Panel 3: Elområden SE1–SE4 -->
       <div class="glass-panel rounded-xl p-2 flex flex-col gap-1.5 shrink-0">
         <div class="flex items-center justify-between border-b border-slate-800/90 pb-1 shrink-0">
           <div>
@@ -349,7 +372,7 @@
       </div>
 
       <!-- Panel 3: Snittpris de senaste 72 timmarna -->
-      <div class="glass-panel rounded-xl p-2 flex-1 min-h-[115px] flex flex-col justify-between gap-1 overflow-hidden">
+      <div class="glass-panel rounded-xl p-2 shrink-0 flex flex-col gap-1">
         <div class="flex items-center justify-between shrink-0">
           <div>
             <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Snittpris (72 timmar)</h2>
@@ -360,11 +383,11 @@
           </div>
         </div>
 
-        <div class="relative flex-1 min-h-[60px] w-full bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
+        <div class="relative h-48 w-full bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
           <canvas id="price-history-canvas" class="w-full h-full block"></canvas>
         </div>
 
-        <div class="flex justify-between text-[9px] font-mono-tech text-slate-500 shrink-0">
+        <div class="flex justify-between text-[9px] font-mono-tech text-slate-500 shrink-0 pl-7">
           <span>−72h</span>
           <span>−48h</span>
           <span>−24h</span>
@@ -456,7 +479,7 @@
 
         <div class="mt-1.5 pt-1.5 border-t border-slate-800/80 shrink-0">
           <div class="flex items-center justify-between text-[9px] uppercase tracking-wider text-slate-400 font-semibold mb-1">
-            <span>Utlandsförbindelser (Nettoflöde per land)</span>
+            <span>Utlandsförbindelser (Klicka för kabelinfo)</span>
             <span class="text-slate-500">Positivt = Export från Sverige</span>
           </div>
           <div id="interconnectors-strip" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
@@ -466,33 +489,67 @@
       </div>
     </section>
 
-    <!-- HÖGERPANEL: NÄTFREKVENS, SCENARIER & NÄTMUSIK (3 kolumner på desktop) -->
+    <!-- HÖGERPANEL: SCENARIER & NÄTMUSIK (3 kolumner på desktop) -->
     <section class="lg:col-span-3 min-h-0 overflow-hidden flex flex-col gap-2 order-3">
       
-      <!-- Panel 1: Systemfrekvens 50,00 Hz oscilloskop -->
-      <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-1 shrink-0">
+    <!-- HÖGERPANEL: VÄDER, SPOTPRIS, SCENARIER & NÄTMUSIK (3 kolumner på desktop) -->
+    <section class="lg:col-span-3 min-h-0 overflow-hidden flex flex-col gap-2 order-3">
+      
+      <!-- Panel 1 (Överst): SMHI Väder & Aktiva varningar -->
+      <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-1.5 shrink-0">
         <div class="flex items-center justify-between">
-          <div>
-            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Systemfrekvens (Norden)</h2>
-            <p class="text-[10px] text-slate-400 leading-tight">Målvärde 50,00 Hz (±0,10 Hz normalband)</p>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">SMHI Väder &amp; Varningar</span>
+          <span class="text-[9px] font-mono-tech text-sky-400">Realtid</span>
+        </div>
+
+        <div id="smhi-temps-grid" class="grid grid-cols-4 gap-1 text-center font-mono-tech">
+          <div class="bg-slate-900/85 border border-slate-800 rounded py-1 px-1">
+            <div class="text-[8px] text-slate-400">SE1 Luleå</div>
+            <div class="text-[10px] font-bold text-sky-300" id="smhi-t-SE1">-6°C</div>
           </div>
-          <div class="text-right leading-tight">
-            <div id="panel-freq-val" class="font-mono-tech text-sm font-extrabold text-emerald-400">50,000 Hz</div>
-            <div id="panel-freq-diff" class="font-mono-tech text-[9px] text-slate-400">0,0 mHz avvikelse</div>
+          <div class="bg-slate-900/85 border border-slate-800 rounded py-1 px-1">
+            <div class="text-[8px] text-slate-400">SE2 Sundsv.</div>
+            <div class="text-[10px] font-bold text-sky-300" id="smhi-t-SE2">-2°C</div>
+          </div>
+          <div class="bg-slate-900/85 border border-slate-800 rounded py-1 px-1">
+            <div class="text-[8px] text-slate-400">SE3 Sthlm</div>
+            <div class="text-[10px] font-bold text-sky-300" id="smhi-t-SE3">+2°C</div>
+          </div>
+          <div class="bg-slate-900/85 border border-slate-800 rounded py-1 px-1">
+            <div class="text-[8px] text-slate-400">SE4 Malmö</div>
+            <div class="text-[10px] font-bold text-sky-300" id="smhi-t-SE4">+5°C</div>
           </div>
         </div>
 
-        <div class="relative w-full h-20 xl:h-24 bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
-          <canvas id="freq-canvas" class="w-full h-full block"></canvas>
-        </div>
-
-        <div class="flex items-center justify-between text-[9px] text-slate-400 font-mono-tech">
-          <span>FCR-N reserv: Aktiv</span>
-          <span id="inertia-val">Svängmassa: 198 GWs</span>
+        <div id="smhi-warning-box" class="bg-emerald-950/35 border border-emerald-500/30 rounded-md px-2 py-1 text-[9px] text-emerald-300 flex items-center justify-between gap-1.5">
+          <span class="truncate" id="smhi-warning-text">✓ Inga aktiva SMHI-vädervarningar</span>
+          <span class="font-mono-tech text-[8px] uppercase px-1 rounded bg-emerald-500/20 shrink-0" id="smhi-warning-badge">NORMAL</span>
         </div>
       </div>
 
-      <!-- Panel 2: Driftscenarier & Interaktiva reglage -->
+      <!-- Panel 2: Kommande spotpriser (Idag & Imorgon) -->
+      <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-[125px] flex flex-col justify-between gap-1 overflow-hidden">
+        <div class="flex items-center justify-between gap-1 shrink-0">
+          <div>
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Spotpris • Idag &amp; Imorgon</h2>
+            <p class="text-[9px] text-slate-400 leading-tight" id="forecast-subtitle">Snitt SE1–SE4 • Släpps kl. 13:00</p>
+          </div>
+          <span id="forecast-badge" class="text-[9px] font-mono-tech px-1.5 py-0.5 rounded bg-violet-500/15 border border-violet-400/25 text-violet-300 shrink-0">
+            Lägst — • Högst —
+          </span>
+        </div>
+
+        <div class="relative flex-1 min-h-[68px] w-full bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
+          <canvas id="price-forecast-canvas" class="w-full h-full block"></canvas>
+        </div>
+
+        <div class="flex items-center justify-between text-[9px] font-mono-tech text-slate-400 shrink-0">
+          <span id="forecast-cheapest" class="text-emerald-400">Billigast: —</span>
+          <span id="forecast-peak" class="text-amber-300">Topp: —</span>
+        </div>
+      </div>
+
+      <!-- Panel 3 (Ovanför Nätmusik): Driftscenarier & Interaktiva reglage -->
       <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-1.5 relative shrink-0">
         <div class="flex items-start justify-between gap-2 border-b border-slate-800/90 pb-1">
           <div>
@@ -590,38 +647,35 @@
         </div>
       </div>
 
-      <!-- Panel 3: Nätmusik (Web Audio API) -->
-      <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-1.5 border-cyan-500/25 overflow-hidden">
-        <div>
-          <div class="flex items-center justify-between mb-0.5">
-            <h2 class="text-[11px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
-              <span>Nätmusik</span>
-              <span class="text-[9px] font-normal px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300">Web Audio</span>
-            </h2>
-            <span id="audio-harmonic-state" class="text-[9px] font-mono-tech text-emerald-400">Harmonisk (50,00 Hz)</span>
+      <!-- Panel 4 (Längst ned): Nätmusik (Web Audio API) -->
+      <div class="glass-panel rounded-xl p-2 shrink-0 flex flex-col justify-between gap-1.5 border-cyan-500/25 overflow-hidden">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">Nätmusik</h2>
+            <span class="text-[9px] font-normal px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300">Web Audio</span>
           </div>
-          <p class="text-[10px] text-slate-400 leading-snug line-clamp-2">
-            Genererar en ambient ljudbild i realtid utifrån förnybar elandel och nätfrekvensens avvikelse från 50,00 Hz.
-          </p>
+          <span id="audio-harmonic-state" class="text-[9px] font-mono-tech text-emerald-400">Harmonisk (50,00 Hz)</span>
         </div>
 
-        <div class="flex items-end justify-between gap-1 h-5 px-2 py-0.5 bg-slate-950/80 rounded-lg border border-slate-800/90" id="audio-visualizer">
-          <div class="audio-bar w-full bg-cyan-500/40 rounded-full transition-all duration-150" style="height: 20%"></div>
-          <div class="audio-bar w-full bg-cyan-400/50 rounded-full transition-all duration-150" style="height: 35%"></div>
-          <div class="audio-bar w-full bg-emerald-400/50 rounded-full transition-all duration-150" style="height: 25%"></div>
-          <div class="audio-bar w-full bg-cyan-400/60 rounded-full transition-all duration-150" style="height: 45%"></div>
-          <div class="audio-bar w-full bg-blue-400/50 rounded-full transition-all duration-150" style="height: 30%"></div>
-          <div class="audio-bar w-full bg-cyan-300/60 rounded-full transition-all duration-150" style="height: 50%"></div>
-          <div class="audio-bar w-full bg-emerald-400/50 rounded-full transition-all duration-150" style="height: 28%"></div>
-          <div class="audio-bar w-full bg-cyan-500/40 rounded-full transition-all duration-150" style="height: 22%"></div>
-        </div>
+        <div class="flex items-center gap-2">
+          <div class="flex items-end justify-between gap-1 h-7 flex-1 px-2 py-1 bg-slate-950/80 rounded-lg border border-slate-800/90" id="audio-visualizer">
+            <div class="audio-bar w-full bg-cyan-500/40 rounded-full transition-all duration-150" style="height: 20%"></div>
+            <div class="audio-bar w-full bg-cyan-400/50 rounded-full transition-all duration-150" style="height: 35%"></div>
+            <div class="audio-bar w-full bg-emerald-400/50 rounded-full transition-all duration-150" style="height: 25%"></div>
+            <div class="audio-bar w-full bg-cyan-400/60 rounded-full transition-all duration-150" style="height: 45%"></div>
+            <div class="audio-bar w-full bg-blue-400/50 rounded-full transition-all duration-150" style="height: 30%"></div>
+            <div class="audio-bar w-full bg-cyan-300/60 rounded-full transition-all duration-150" style="height: 50%"></div>
+            <div class="audio-bar w-full bg-emerald-400/50 rounded-full transition-all duration-150" style="height: 28%"></div>
+            <div class="audio-bar w-full bg-cyan-500/40 rounded-full transition-all duration-150" style="height: 22%"></div>
+          </div>
 
-        <button id="btn-audio-main" onclick="toggleAudio()" class="w-full py-1.5 px-3 rounded-lg font-bold text-[11px] tracking-wide uppercase transition-all cursor-pointer flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-lg shadow-cyan-950/50 shrink-0">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/>
-          </svg>
-          <span id="audio-main-btn-text">Slå på Nätmusik</span>
-        </button>
+          <button id="btn-audio-main" onclick="toggleAudio()" class="shrink-0 h-7 px-3 rounded-lg font-bold text-[10px] tracking-wide uppercase transition-all cursor-pointer flex items-center justify-center gap-1.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-md shadow-cyan-950/50">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/>
+            </svg>
+            <span id="audio-main-btn-text">Slå på Nätmusik</span>
+          </button>
+        </div>
       </div>
 
     </section>
@@ -678,6 +732,8 @@
       netExportCurrent: 3250,
       avgPriceOre: 50.4,
       priceHistory72h: [],
+      priceForecast48h: [],
+      tomorrowPricesReady: false,
       carbonIntensityG: 14.0,
       costSinceMidnightMsek: 0.0,
       curtailmentActive: false,
@@ -760,12 +816,78 @@
     ];
 
     const interconnectors = [
-      { id: 'NO', name: 'Norge', cable: 'NO1/NO3/NO4', mw: -450, from: [0.42, 0.36], to: [0.22, 0.33] },
-      { id: 'FI', name: 'Finland', cable: 'Fenno-Skan', mw: 1120, from: [0.55, 0.59], to: [0.80, 0.54] },
-      { id: 'DK', name: 'Danmark', cable: 'Konti-Skan / Öresund', mw: 680, from: [0.27, 0.87], to: [0.13, 0.89] },
-      { id: 'DE', name: 'Tyskland', cable: 'Baltic Cable', mw: 580, from: [0.32, 0.93], to: [0.33, 0.99] },
-      { id: 'PL', name: 'Polen', cable: 'SwePol Link', mw: 600, from: [0.40, 0.88], to: [0.55, 0.98] },
-      { id: 'LT', name: 'Litauen', cable: 'NordBalt', mw: 720, from: [0.46, 0.82], to: [0.78, 0.84] }
+      {
+        id: 'NO',
+        name: 'Norge',
+        cable: 'Hasle / Nea–Järpströmmen / Ofoten',
+        tech: '400 kV AC växelström (flera snitt)',
+        route: 'SE1/SE2/SE3 ↔ NO1/NO3/NO4',
+        maxMw: 3995,
+        mw: -450,
+        from: [0.42, 0.36],
+        to: [0.22, 0.33],
+        info: 'Viktigt vattenkraftsutbyte mellan Sverige och Norge som jämnar ut magasin och vindkraft i hela Norden.'
+      },
+      {
+        id: 'FI',
+        name: 'Finland',
+        cable: 'Fenno-Skan 1 & 2 + AC Nord',
+        tech: 'HVDC likström (800 MW) & 400 kV AC',
+        route: 'Dannebo (SE3) & Letsi (SE1) ↔ Raumo / Keminmaa',
+        maxMw: 2400,
+        mw: 1120,
+        from: [0.55, 0.59],
+        to: [0.80, 0.54],
+        info: 'Förbinder norra och mellersta Sverige med Finland. Finland importerar ofta svensk vatten- och vindkraft.'
+      },
+      {
+        id: 'DK',
+        name: 'Danmark',
+        cable: 'Konti-Skan 1–2 & Öresund',
+        tech: 'HVDC likström (SE3–DK1) & 400 kV AC (SE4–DK2)',
+        route: 'Lindome (SE3) & Söderåsen (SE4) ↔ Jylland / Själland',
+        maxMw: 2440,
+        mw: 680,
+        from: [0.27, 0.87],
+        to: [0.13, 0.89],
+        info: 'Kopplar ihop Västsverige och Skåne med dansk vindkraft och det kontinentala elnätet.'
+      },
+      {
+        id: 'DE',
+        name: 'Tyskland',
+        cable: 'Baltic Cable',
+        tech: '450 kV HVDC sjökabel (250 km)',
+        route: 'Kruseberg (SE4) ↔ Lübeck-Herrenwyk (DE)',
+        maxMw: 615,
+        mw: 580,
+        from: [0.32, 0.93],
+        to: [0.33, 0.99],
+        info: 'Direktförbindelse mellan Skåne (SE4) och norra Tyskland. När Tyskland har hög efterfrågan exporterar SE4 ofta på maxkapacitet (615 MW), vilket knyter SE4:s spotpris närmare tyska priser.'
+      },
+      {
+        id: 'PL',
+        name: 'Polen',
+        cable: 'SwePol Link',
+        tech: '450 kV HVDC sjökabel (254 km)',
+        route: 'Stärnö/Karlshamn (SE4) ↔ Słupsk (PL)',
+        maxMw: 600,
+        mw: 600,
+        from: [0.40, 0.88],
+        to: [0.55, 0.98],
+        info: 'Likströmskabel under Östersjön mellan Blekinge (SE4) och norra Polen. Går oftast i exportriktning från Sverige.'
+      },
+      {
+        id: 'LT',
+        name: 'Litauen',
+        cable: 'NordBalt',
+        tech: '450 kV HVDC sjökabel (450 km)',
+        route: 'Nybro (SE4) ↔ Klaipėda (LT)',
+        maxMw: 700,
+        mw: 720,
+        from: [0.46, 0.82],
+        to: [0.78, 0.84],
+        info: 'Förbinder sydöstra Sverige (SE4) med Baltikum och bidrar till att fasa ut baltiskt beroende av rysk kraft.'
+      }
     ];
 
     const weatherParticles = Array.from({ length: 65 }, () => ({
@@ -957,6 +1079,10 @@
       }
       if (Array.isArray(prices.history_72h) && prices.history_72h.length > 1) {
         state.priceHistory72h = prices.history_72h;
+      }
+      if (Array.isArray(prices.forecast_48h) && prices.forecast_48h.length > 1) {
+        state.priceForecast48h = prices.forecast_48h;
+        state.tomorrowPricesReady = Boolean(prices.tomorrow_available);
       }
 
       if (typeof freq.hz === 'number' && freq.hz > 45 && freq.hz < 55) {
@@ -1301,6 +1427,23 @@
         return { label: `${String(hOfDay).padStart(2, '0')}h`, ore };
       });
 
+      // Bygg kommande 30 timmars dygnsprofil (idag + imorgon) för simulatorläget
+      state.tomorrowPricesReady = true;
+      state.priceForecast48h = Array.from({ length: 30 }, (_, idx) => {
+        const hOfDay = (nowHour + idx) % 24;
+        const isTomorrow = (nowHour + idx) >= 24;
+        const diurnal = Math.sin(((hOfDay - 5) / 24) * Math.PI * 2) * 0.32 +
+                        Math.sin(((hOfDay - 17) / 12) * Math.PI * 2) * 0.18;
+        const ore = Math.max(3.5, Math.round(state.avgPriceOre * (1 + diurnal) * 10) / 10);
+        return {
+          hour: hOfDay,
+          label: `${String(hOfDay).padStart(2, '0')}:00`,
+          day: isTomorrow ? 'Imorgon' : 'Idag',
+          isCurrent: idx === 0,
+          ore
+        };
+      });
+
       updatePlantsAndCablesFromState(hydro, netExport);
     }
 
@@ -1498,72 +1641,73 @@
       const interEl = document.getElementById('interconnectors-strip');
       interEl.innerHTML = interconnectors.map(c => {
         const isExp = c.mw >= 0;
+        const isSelected = state.selectedEntity && state.selectedEntity.cable && state.selectedEntity.id === c.id;
+        const utilPct = Math.min(100, Math.round((Math.abs(c.mw) / (c.maxMw || 1000)) * 100));
         return `
-          <div class="bg-slate-900/80 border border-slate-800/90 rounded-md px-1.5 py-0.5 text-center">
-            <div class="text-[9px] font-bold text-slate-300 truncate">${c.name}</div>
+          <button onclick="selectCableById('${c.id}')" title="Klicka för detaljer om ${c.cable} (${c.name})" class="text-center rounded-md px-1.5 py-0.5 border transition cursor-pointer ${isSelected ? 'bg-cyan-500/20 border-cyan-400' : 'bg-slate-900/80 border-slate-800/90 hover:border-slate-600'}">
+            <div class="text-[9px] font-bold text-slate-200 truncate">${c.name}</div>
             <div class="font-mono-tech text-[10px] font-bold ${isExp ? 'text-cyan-400' : 'text-amber-400'}">
               ${formatMW(c.mw, true)}
             </div>
-          </div>
+            <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-0.5">
+              <div class="${isExp ? 'bg-cyan-400' : 'bg-amber-400'} h-full rounded-full" style="width: ${utilPct}%"></div>
+            </div>
+          </button>
         `;
       }).join('');
 
+      updateWeatherWidget();
       updateInspectorCard(netExport);
     }
 
-    function updateInspectorCard(netExport) {
-      const titleEl = document.getElementById('insp-title');
-      const tagEl = document.getElementById('insp-tag');
-      const descEl = document.getElementById('insp-desc');
-      const m1El = document.getElementById('insp-m1');
-      const m2El = document.getElementById('insp-m2');
+    function updateWeatherWidget() {
+      ['SE1', 'SE2', 'SE3', 'SE4'].forEach(zId => {
+        const el = document.getElementById(`smhi-t-${zId}`);
+        const t = state.weatherTemps[zId];
+        if (el && typeof t === 'number') {
+          el.textContent = `${t >= 0 ? '+' : ''}${t.toFixed(0)}°C`;
+          el.className = t < 0
+            ? 'text-[10px] font-bold text-cyan-300'
+            : 'text-[10px] font-bold text-amber-200';
+        }
+      });
 
-      const ent = state.hoveredEntity || state.selectedEntity;
+      const warnBox = document.getElementById('smhi-warning-box');
+      const warnTxt = document.getElementById('smhi-warning-text');
+      const warnBadge = document.getElementById('smhi-warning-badge');
+      if (!warnBox || !warnTxt || !warnBadge) return;
 
-      if (!ent) {
-        titleEl.textContent = 'Sverige — Översikt';
-        tagEl.textContent = state.isLiveActive ? 'LIVE • SVK' : 'SIMULATOR';
-        descEl.textContent = 'Stora kraftflöden går från vattenkraften i SE1 och SE2 söderut mot förbrukningscentra i SE3 och SE4 samt exportkablarna.';
-        m1El.parentElement.querySelector('span').textContent = netExport >= 0 ? 'NETTOEXPORT' : 'NETTOIMPORT';
-        m1El.textContent = formatMW(netExport, true);
-        m2El.parentElement.querySelector('span').textContent = 'STRÖMAVBROTT';
-        m2El.textContent = `${formatInt(state.totalOutagesHouseholds)} hushåll`;
-        m2El.className = state.totalOutagesHouseholds > 0 ? 'text-rose-400 font-bold' : 'text-cyan-400 font-bold';
-      } else if (ent.id && biddingZones[ent.id]) {
-        const z = biddingZones[ent.id];
-        titleEl.textContent = z.name;
-        tagEl.textContent = z.region;
-        descEl.textContent = z.desc;
-        m1El.parentElement.querySelector('span').textContent = 'EFFEKTBALANS';
-        m1El.textContent = formatMW(z.net, true);
-        m1El.className = z.net >= 0 ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold';
-        m2El.parentElement.querySelector('span').textContent = 'SPOTPRIS / AVBROTT';
-        m2El.textContent = `${formatOre(z.priceOre)} • ${formatInt(z.outages)} st`;
-        m2El.className = z.outages > 0 ? 'text-rose-400 font-bold' : 'text-violet-300 font-bold';
-      } else if (ent.households !== undefined) {
-        titleEl.textContent = `Strömavbrott • ${ent.municipality}`;
-        tagEl.textContent = `${ent.zone} • ${ent.operator}`;
-        descEl.textContent = `Pågående oplanerat elavbrott hos ${ent.operator}. Beräknad återställningstid: ${ent.eta || 'Pågår'}.`;
-        m1El.parentElement.querySelector('span').textContent = 'DRABBADE HUSHÅLL';
-        m1El.textContent = `${formatInt(ent.households)} st`;
-        m2El.parentElement.querySelector('span').textContent = 'BERÄKNAD KLARTID';
-        m2El.textContent = ent.eta || 'Pågår';
-        m2El.className = 'text-rose-400 font-bold';
+      if (state.weatherWarnings && state.weatherWarnings.length > 0) {
+        const w = state.weatherWarnings[0];
+        const extra = state.weatherWarnings.length > 1 ? ` (+${state.weatherWarnings.length - 1} till)` : '';
+        warnBox.className = 'bg-amber-950/55 border border-amber-500/45 rounded-md px-2 py-1 text-[9px] text-amber-200 flex items-center justify-between gap-1.5';
+        warnTxt.textContent = `⚠ ${w.event}: ${w.areas}${extra}`;
+        warnBadge.textContent = (w.severity || 'VARNING').toUpperCase();
+        warnBadge.className = 'font-mono-tech text-[8px] uppercase px-1 rounded bg-amber-500/25 text-amber-200 shrink-0';
+      } else if (!state.isLiveActive && state.windPct >= 85) {
+        warnBox.className = 'bg-amber-950/55 border border-amber-500/45 rounded-md px-2 py-1 text-[9px] text-amber-200 flex items-center justify-between gap-1.5';
+        warnTxt.textContent = '⚠ Simulerad hård vind: Risk för nedreglering & lokala avbrott';
+        warnBadge.textContent = 'GUL';
+        warnBadge.className = 'font-mono-tech text-[8px] uppercase px-1 rounded bg-amber-500/25 text-amber-200 shrink-0';
       } else {
-        titleEl.textContent = ent.name;
-        tagEl.textContent = ent.zone;
-        descEl.textContent = ent.info;
-        m1El.parentElement.querySelector('span').textContent = 'AKTUELL EFFEKT';
-        m1El.textContent = formatMW(ent.mw);
-        m2El.parentElement.querySelector('span').textContent = 'MAXKAPACITET';
-        m2El.textContent = formatMW(ent.maxMw);
-        m2El.className = 'text-cyan-400 font-bold';
+        warnBox.className = 'bg-emerald-950/35 border border-emerald-500/30 rounded-md px-2 py-1 text-[9px] text-emerald-300 flex items-center justify-between gap-1.5';
+        warnTxt.textContent = '✓ Inga aktiva SMHI-vädervarningar';
+        warnBadge.textContent = 'NORMAL';
+        warnBadge.className = 'font-mono-tech text-[8px] uppercase px-1 rounded bg-emerald-500/20 shrink-0';
       }
     }
 
     function selectEntityById(id) {
       if (biddingZones[id]) {
         state.selectedEntity = biddingZones[id];
+        updateInspectorCard(state.netExportCurrent);
+      }
+    }
+
+    function selectCableById(id) {
+      const cable = interconnectors.find(c => c.id === id);
+      if (cable) {
+        state.selectedEntity = cable;
         updateInspectorCard(state.netExportCurrent);
       }
     }
@@ -1578,6 +1722,64 @@
       document.getElementById('weather-toggle-text').textContent = `Väderlager: ${state.showWeather ? 'PÅ' : 'AV'}`;
     }
 
+    function updateInspectorCard(netExport) {
+      const ent = state.hoveredEntity || state.selectedEntity;
+      const titleEl = document.getElementById('insp-title');
+      const tagEl = document.getElementById('insp-tag');
+      const descEl = document.getElementById('insp-desc');
+      const m1El = document.getElementById('insp-m1');
+      const m2El = document.getElementById('insp-m2');
+      if (!titleEl || !tagEl || !descEl || !m1El || !m2El) return;
+
+      const m1Lbl = m1El.previousElementSibling;
+      const m2Lbl = m2El.previousElementSibling;
+
+      if (!ent) {
+        titleEl.textContent = 'Sverige — Översikt';
+        tagEl.textContent = 'NATIONELLT';
+        descEl.textContent = 'Stora kraftflöden går från vattenkraften i SE1 och SE2 söderut mot förbrukningscentra i SE3 och SE4 samt exportkablarna.';
+        if (m1Lbl) m1Lbl.textContent = netExport >= 0 ? 'NETTOEXPORT' : 'NETTOIMPORT';
+        m1El.textContent = formatMW(netExport, true);
+        m1El.className = netExport >= 0 ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold';
+        if (m2Lbl) m2Lbl.textContent = 'STRÖMAVBROTT';
+        m2El.textContent = `${formatInt(state.totalOutagesHouseholds)} hushåll`;
+        m2El.className = state.totalOutagesHouseholds > 0 ? 'text-rose-400 font-bold' : 'text-cyan-400 font-bold';
+      } else if (ent.households !== undefined && ent.municipality) {
+        titleEl.textContent = `Strömavbrott • ${ent.municipality}`;
+        tagEl.textContent = `${ent.operator} (${ent.zone})`;
+        descEl.textContent = `Oplanerat elavbrott rapporterat i ${ent.municipality} (${ent.zone}). Beräknad återställning: ${ent.eta || 'Pågår'}.`;
+        if (m1Lbl) m1Lbl.textContent = 'DRABBADE HUSHÅLL';
+        m1El.textContent = `${formatInt(ent.households)} st`;
+        m1El.className = 'text-rose-400 font-bold';
+        if (m2Lbl) m2Lbl.textContent = 'BERÄKNAD KLARTID';
+        m2El.textContent = ent.eta || 'Pågår';
+      } else if (ent.cable !== undefined) {
+        const isExp = ent.mw >= 0;
+        const utilPct = Math.min(100, Math.round((Math.abs(ent.mw) / (ent.maxMw || 1000)) * 100));
+        titleEl.textContent = `${ent.name} • ${ent.cable}`;
+        tagEl.textContent = isExp ? 'EXPORTKABEL' : 'IMPORTKABEL';
+        descEl.textContent = `${ent.route} (${ent.tech}). ${ent.info}`;
+        if (m1Lbl) m1Lbl.textContent = isExp ? 'EXPORT JUST NU' : 'IMPORT JUST NU';
+        m1El.textContent = formatMW(ent.mw, true);
+        m1El.className = isExp ? 'text-cyan-400 font-bold' : 'text-amber-400 font-bold';
+        if (m2Lbl) m2Lbl.textContent = 'KAPACITET / BELASTNING';
+        m2El.textContent = `${formatMW(ent.maxMw)} (${utilPct}%)`;
+        m2El.className = utilPct >= 90 ? 'text-amber-300 font-bold' : 'text-emerald-400 font-bold';
+      } else {
+        const typeNames = { nuclear: 'KÄRNKRAFT', hydro: 'VATTENKRAFT', wind: 'VINDKRAFT' };
+        titleEl.textContent = ent.name;
+        tagEl.textContent = `${typeNames[ent.type] || 'KRAFTVERK'} (${ent.zone})`;
+        descEl.textContent = ent.info;
+        if (m1Lbl) m1Lbl.textContent = 'AKTUELL EFFEKT';
+        m1El.textContent = formatMW(ent.mw);
+        m1El.className = 'text-emerald-400 font-bold';
+        if (m2Lbl) m2Lbl.textContent = 'MAXKAPACITET';
+        const pct = Math.round((ent.mw / ent.maxMw) * 100);
+        m2El.textContent = `${formatMW(ent.maxMw)} (${pct}%)`;
+        m2El.className = 'text-cyan-400 font-bold';
+      }
+    }
+
     // =========================================================================
     // 5. INTERAKTIV SVERIGEKARTA & FREKVENSOSCILLOSKOP (HTML5 CANVAS)
     // =========================================================================
@@ -1587,6 +1789,8 @@
     const freqCtx = freqCanvas.getContext('2d');
     const priceCanvas = document.getElementById('price-history-canvas');
     const priceCtx = priceCanvas.getContext('2d');
+    const forecastCanvas = document.getElementById('price-forecast-canvas');
+    const forecastCtx = forecastCanvas.getContext('2d');
 
     const zonePolygons = {
       SE1: [
@@ -1634,6 +1838,8 @@
     let freqCssH = 0;
     let priceCssW = 0;
     let priceCssH = 0;
+    let forecastCssW = 0;
+    let forecastCssH = 0;
 
     function resizeCanvases() {
       const dpr = window.devicePixelRatio || 1;
@@ -1676,6 +1882,19 @@
           priceCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
       }
+
+      const forecastParent = forecastCanvas ? forecastCanvas.parentElement : null;
+      if (forecastParent) {
+        const fcw = forecastParent.clientWidth;
+        const fch = forecastParent.clientHeight;
+        if (fcw > 0 && fch > 0 && (fcw !== forecastCssW || fch !== forecastCssH)) {
+          forecastCssW = fcw;
+          forecastCssH = fch;
+          forecastCanvas.width = Math.round(fcw * dpr);
+          forecastCanvas.height = Math.round(fch * dpr);
+          forecastCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      }
     }
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -1684,6 +1903,9 @@
       ro.observe(freqCanvas.parentElement);
       if (priceCanvas && priceCanvas.parentElement) {
         ro.observe(priceCanvas.parentElement);
+      }
+      if (forecastCanvas && forecastCanvas.parentElement) {
+        ro.observe(forecastCanvas.parentElement);
       }
     }
     window.addEventListener('resize', resizeCanvases);
@@ -1985,6 +2207,14 @@
         }
       }
 
+      for (const cable of interconnectors) {
+        const [x1, y1] = toMapPx(cable.from[0], cable.from[1], w, h);
+        const [x2, y2] = toMapPx(cable.to[0], cable.to[1], w, h);
+        if (Math.hypot(mx - x2, my - y2) < 26 || distToSegment(mx, my, x1, y1, x2, y2) < 12) {
+          return cable;
+        }
+      }
+
       for (const [zoneId, pts] of Object.entries(zonePolygons)) {
         const polyPx = pts.map(([nx, ny]) => toMapPx(nx, ny, w, h));
         if (pointInPolygon([mx, my], polyPx)) {
@@ -1992,6 +2222,14 @@
         }
       }
       return null;
+    }
+
+    function distToSegment(px, py, x1, y1, x2, y2) {
+      const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+      if (l2 === 0) return Math.hypot(px - x1, py - y1);
+      let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
     }
 
     function pointInPolygon(point, vs) {
@@ -2121,25 +2359,25 @@
 
       const padLeft = 30;
       const padRight = 8;
-      const padTop = 10;
-      const padBottom = 8;
+      const padTop = 7;
+      const padBottom = 6;
       const plotW = Math.max(10, w - padLeft - padRight);
       const span = Math.max(5, maxVal - minVal);
       const valToY = v => (h - padBottom) - ((v - minVal) / span) * (h - padTop - padBottom);
 
-      // Horisontella stödlinjer & Y-axelvärden (Max, Medel, Min)
+      // Horisontella stödlinjer & Y-axelvärden (Max, Medel och Min)
       const yTicks = [
         { val: maxVal, y: valToY(maxVal) },
         { val: midVal, y: valToY(midVal) },
         { val: minVal, y: valToY(minVal) }
       ];
 
-      priceCtx.font = '9px "JetBrains Mono", monospace';
+      priceCtx.font = '8px "JetBrains Mono", monospace';
       priceCtx.textAlign = 'right';
       priceCtx.textBaseline = 'middle';
 
-      yTicks.forEach((tick, i) => {
-        priceCtx.strokeStyle = i === 1 ? 'rgba(148, 163, 184, 0.14)' : 'rgba(167, 139, 250, 0.22)';
+      yTicks.forEach(tick => {
+        priceCtx.strokeStyle = 'rgba(167, 139, 250, 0.22)';
         priceCtx.setLineDash([2, 3]);
         priceCtx.lineWidth = 1;
         priceCtx.beginPath();
@@ -2148,7 +2386,7 @@
         priceCtx.stroke();
         priceCtx.setLineDash([]);
 
-        priceCtx.fillStyle = i === 1 ? 'rgba(148, 163, 184, 0.7)' : 'rgba(221, 214, 254, 0.9)';
+        priceCtx.fillStyle = 'rgba(221, 214, 254, 0.9)';
         priceCtx.fillText(`${Math.round(tick.val)}`, padLeft - 4, tick.y);
       });
 
@@ -2205,6 +2443,122 @@
       priceCtx.arc(lastX, lastY, 3, 0, Math.PI * 2);
       priceCtx.fillStyle = '#ddd6fe';
       priceCtx.fill();
+    }
+
+    function drawPriceForecastGraph() {
+      if (!forecastCanvas) return;
+      if (forecastCssW <= 0 || forecastCssH <= 0) {
+        resizeCanvases();
+      }
+      const w = forecastCssW;
+      const h = forecastCssH;
+      if (w <= 0 || h <= 0) return;
+
+      forecastCtx.clearRect(0, 0, w, h);
+
+      const bars = state.priceForecast48h;
+      if (!bars || bars.length === 0) return;
+
+      let minItem = bars[0];
+      let maxItem = bars[0];
+      bars.forEach(b => {
+        if (b.ore < minItem.ore) minItem = b;
+        if (b.ore > maxItem.ore) maxItem = b;
+      });
+
+      const subEl = document.getElementById('forecast-subtitle');
+      const badgeEl = document.getElementById('forecast-badge');
+      const cheapEl = document.getElementById('forecast-cheapest');
+      const peakEl = document.getElementById('forecast-peak');
+
+      if (subEl) {
+        subEl.textContent = state.tomorrowPricesReady
+          ? 'Idag + morgondagens spotpriser (SE1–SE4)'
+          : 'Resten av dygnet • Morgondagen släpps 13:00';
+      }
+      if (badgeEl) {
+        badgeEl.textContent = `${Math.round(minItem.ore)}–${Math.round(maxItem.ore)} öre`;
+      }
+      if (cheapEl) {
+        cheapEl.textContent = `Lägst: ${minItem.label} (${Math.round(minItem.ore)} öre)`;
+      }
+      if (peakEl) {
+        peakEl.textContent = `Topp: ${maxItem.label} (${Math.round(maxItem.ore)} öre)`;
+      }
+
+      const padLeft = 26;
+      const padRight = 6;
+      const padTop = 10;
+      const padBottom = 14;
+      const plotW = Math.max(10, w - padLeft - padRight);
+      const plotH = Math.max(10, h - padTop - padBottom);
+      const maxScale = Math.max(15, maxItem.ore * 1.1);
+
+      // Y-axelvärden (topp och mitt)
+      forecastCtx.font = '8px "JetBrains Mono", monospace';
+      forecastCtx.textAlign = 'right';
+      forecastCtx.textBaseline = 'middle';
+      [maxItem.ore, maxItem.ore / 2].forEach(val => {
+        const y = padTop + plotH - (val / maxScale) * plotH;
+        forecastCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        forecastCtx.setLineDash([2, 2]);
+        forecastCtx.beginPath();
+        forecastCtx.moveTo(padLeft, y);
+        forecastCtx.lineTo(w - padRight, y);
+        forecastCtx.stroke();
+        forecastCtx.setLineDash([]);
+
+        forecastCtx.fillStyle = 'rgba(203, 213, 225, 0.75)';
+        forecastCtx.fillText(`${Math.round(val)}`, padLeft - 3, y);
+      });
+
+      const slotW = plotW / bars.length;
+      const barW = Math.max(2, slotW - 1.5);
+
+      bars.forEach((b, idx) => {
+        const x = padLeft + idx * slotW + (slotW - barW) / 2;
+        const bh = Math.max(2, (b.ore / maxScale) * plotH);
+        const y = padTop + plotH - bh;
+
+        if (b.isCurrent || idx === 0) {
+          forecastCtx.fillStyle = '#22d3ee';
+        } else if (b === minItem) {
+          forecastCtx.fillStyle = '#34d399';
+        } else if (b === maxItem) {
+          forecastCtx.fillStyle = '#fbbf24';
+        } else if (b.day === 'Imorgon') {
+          forecastCtx.fillStyle = 'rgba(167, 139, 250, 0.75)';
+        } else {
+          forecastCtx.fillStyle = 'rgba(56, 189, 248, 0.5)';
+        }
+
+        forecastCtx.fillRect(x, y, barW, bh);
+
+        // Midnattslinje vid kl. 00:00 (övergång Idag -> Imorgon)
+        if (idx > 0 && b.hour === 0) {
+          const lineX = padLeft + idx * slotW;
+          forecastCtx.strokeStyle = 'rgba(248, 250, 252, 0.35)';
+          forecastCtx.setLineDash([2, 2]);
+          forecastCtx.beginPath();
+          forecastCtx.moveTo(lineX, 2);
+          forecastCtx.lineTo(lineX, padTop + plotH);
+          forecastCtx.stroke();
+          forecastCtx.setLineDash([]);
+
+          forecastCtx.font = '700 8px "Inter", sans-serif';
+          forecastCtx.fillStyle = '#c4b5fd';
+          forecastCtx.textAlign = 'left';
+          forecastCtx.fillText('Imorgon', lineX + 3, 7);
+        }
+
+        // Timetiketter längs X-axeln
+        if (idx === 0 || b.hour % 6 === 0) {
+          forecastCtx.font = '8px "JetBrains Mono", monospace';
+          forecastCtx.fillStyle = idx === 0 ? '#67e8f9' : 'rgba(148, 163, 184, 0.8)';
+          forecastCtx.textAlign = 'center';
+          forecastCtx.fillText(idx === 0 ? 'Nu' : `${String(b.hour).padStart(2, '0')}`, x + barW / 2, h - 5);
+        }
+      });
     }
 
     // =========================================================================
@@ -2384,6 +2738,7 @@
         drawMap();
         drawFrequencyGraph();
         drawPriceHistoryGraph();
+        drawPriceForecastGraph();
         requestAnimationFrame(animationLoop);
       }
       requestAnimationFrame(animationLoop);
