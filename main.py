@@ -33,6 +33,51 @@ SVK_CONTROLROOM_URL = "https://www.svk.se/services/controlroom/v2/situation"
 SVK_MAP_URL = "https://www.svk.se/services/controlroom/v2/map"
 ENTSOE_API_URL = "https://web-api.tp.entsoe.eu/api"
 ELPRISET_API_BASE = "https://www.elprisetjustnu.se/api/v1/prices"
+SMHI_METOBS_TEMP_URL = "https://opendata-download-metobs.smhi.se/api/version/1.0/parameter/1/station/{station}/period/latest-hour/data.json"
+SMHI_WARNINGS_URL = "https://opendata-download-warnings.smhi.se/ibww/api/version/1/warning.json"
+
+# SMHI väderstationer för temperatur per elområde (Luleå, Sundsvall, Stockholm, Malmö)
+SMHI_ZONE_STATIONS = {
+    "SE1": {"station": "162860", "city": "Luleå", "lat": 65.58, "lon": 22.15},
+    "SE2": {"station": "127310", "city": "Sundsvall", "lat": 62.39, "lon": 17.31},
+    "SE3": {"station": "98210", "city": "Stockholm", "lat": 59.33, "lon": 18.06},
+    "SE4": {"station": "52350", "city": "Malmö", "lat": 55.60, "lon": 13.00},
+}
+
+# Öppna driftinformations-endpoints hos större elnätsbolag
+ELLEVIO_OUTAGE_URLS = [
+    "https://avbrottskarta.ellevio.se/api/outages",
+    "https://avbrottskarta.ellevio.se/data/outages.json",
+]
+VATTENFALL_OUTAGE_URLS = [
+    "https://www.vattenfalleldistribution.se/api/outages",
+    "https://driftinformation.vattenfalleldistribution.se/api/outages",
+]
+
+# Mappning från svenska län till elområde (SE1-SE4)
+COUNTY_TO_ZONE: dict[str, str] = {
+    "norrbotten": "SE1",
+    "västerbotten": "SE2",
+    "jämtland": "SE2",
+    "västernorrland": "SE2",
+    "gävleborg": "SE3",
+    "dalarna": "SE3",
+    "värmland": "SE3",
+    "örebro": "SE3",
+    "västmanland": "SE3",
+    "uppsala": "SE3",
+    "stockholm": "SE3",
+    "södermanland": "SE3",
+    "östergötland": "SE3",
+    "västra götaland": "SE3",
+    "halland": "SE3",
+    "jönköping": "SE3",
+    "gotland": "SE3",
+    "kalmar": "SE4",
+    "kronoberg": "SE4",
+    "blekinge": "SE4",
+    "skåne": "SE4",
+}
 
 # EIC-koder för Sveriges 4 elområden (används av ENTSO-E)
 SWEDEN_ZONES = {
@@ -88,11 +133,27 @@ grid_state: dict[str, Any] = {
         "total": 16890.0,
     },
     "areas": {
-        "SE1": {"production_mw": 5120.0, "consumption_mw": 1480.0, "balance_mw": 3640.0, "price_ore_kwh": 24.5},
-        "SE2": {"production_mw": 6980.0, "consumption_mw": 2190.0, "balance_mw": 4790.0, "price_ore_kwh": 24.5},
-        "SE3": {"production_mw": 7090.0, "consumption_mw": 9940.0, "balance_mw": -2850.0, "price_ore_kwh": 68.5},
-        "SE4": {"production_mw": 1050.0, "consumption_mw": 3280.0, "balance_mw": -2230.0, "price_ore_kwh": 84.2},
+        "SE1": {"production_mw": 5120.0, "consumption_mw": 1480.0, "balance_mw": 3640.0, "price_ore_kwh": 24.5, "outages_households": 0},
+        "SE2": {"production_mw": 6980.0, "consumption_mw": 2190.0, "balance_mw": 4790.0, "price_ore_kwh": 24.5, "outages_households": 0},
+        "SE3": {"production_mw": 7090.0, "consumption_mw": 9940.0, "balance_mw": -2850.0, "price_ore_kwh": 68.5, "outages_households": 0},
+        "SE4": {"production_mw": 1050.0, "consumption_mw": 3280.0, "balance_mw": -2230.0, "price_ore_kwh": 84.2, "outages_households": 0},
     },
+    "outages_households": {
+        "SE1": 0,
+        "SE2": 0,
+        "SE3": 0,
+        "SE4": 0,
+        "total": 0,
+        "points": [],
+        "source": "Elnätsbolagens driftinformation",
+    },
+    "weather": {
+        "temperatures_c": {"SE1": -6.2, "SE2": -2.4, "SE3": 1.8, "SE4": 4.5},
+        "warnings": [],
+        "source": "SMHI Öppna Data",
+    },
+    "carbon_intensity_gco2_kwh": 14.0,
+    "cost_since_midnight_msek": 0.0,
     "interconnectors_mw": {
         "NO": -450.0,
         "FI": 1120.0,
@@ -117,6 +178,219 @@ grid_state: dict[str, Any] = {
         "production": "Initierar SvK Kontrollrummet...",
     },
 }
+
+
+def _county_to_zone(county_raw: str) -> str:
+    """Översätter länsnamn eller postnummerprefix till svenskt elområde (SE1–SE4)."""
+    txt = county_raw.lower().replace(" län", "").strip()
+    for key, zone in COUNTY_TO_ZONE.items():
+        if key in txt:
+            return zone
+    return "SE3"
+
+
+def _zone_approx_coords(zone: str, idx: int) -> tuple[float, float]:
+    """Ger ungefärliga koordinater i rätt elområde om en avbrottspost saknar exakta lat/lon."""
+    anchors = {
+        "SE1": (66.1, 20.8),
+        "SE2": (62.8, 16.4),
+        "SE3": (59.4, 15.8),
+        "SE4": (56.3, 14.1),
+    }
+    base_lat, base_lon = anchors.get(zone, (59.4, 15.8))
+    offset_lat = ((idx % 5) - 2) * 0.35
+    offset_lon = (((idx // 5) % 5) - 2) * 0.45
+    return round(base_lat + offset_lat, 4), round(base_lon + offset_lon, 4)
+
+
+def recalculate_derived_metrics() -> None:
+    """Beräknar koldioxidintensitet (g CO2/kWh) och ackumulerad elkostnad sedan midnatt (Mkr)."""
+    prod = grid_state["production_mw"]
+    total_prod = float(prod.get("total") or 0.0)
+    if total_prod > 0:
+        # Livscykel-/driftutsläpp per kraftslag (g CO2eq/kWh)
+        co2_total_g = (
+            float(prod.get("hydro") or 0.0) * 4.0
+            + float(prod.get("nuclear") or 0.0) * 6.0
+            + float(prod.get("wind") or 0.0) * 11.0
+            + float(prod.get("solar") or 0.0) * 40.0
+            + float(prod.get("thermal") or 0.0) * 280.0
+            + float(prod.get("other") or 0.0) * 150.0
+        )
+        grid_state["carbon_intensity_gco2_kwh"] = round(co2_total_g / total_prod, 1)
+
+    now_se = datetime.now(ZoneInfo("Europe/Stockholm"))
+    hours_since_midnight = now_se.hour + (now_se.minute / 60.0) + (now_se.second / 3600.0)
+    hourly_cost_msek = 0.0
+    for z_id in ("SE1", "SE2", "SE3", "SE4"):
+        area = grid_state["areas"].get(z_id, {})
+        cons_mw = float(area.get("consumption_mw") or 0.0)
+        ore_kwh = float(area.get("price_ore_kwh") or grid_state["prices_ore_kwh"].get(z_id, 0.0))
+        # MW * 1000 kWh/h * (öre/100 kr) / 1_000_000 Mkr = cons_mw * ore_kwh * 1e-5
+        hourly_cost_msek += cons_mw * ore_kwh * 1e-5
+
+    grid_state["cost_since_midnight_msek"] = round(hourly_cost_msek * hours_since_midnight, 2)
+
+
+async def fetch_smhi_weather(client: httpx.AsyncClient) -> None:
+    """Hämtar temperatur per elområde och aktiva vädervarningar från SMHI:s öppna API."""
+    temps: dict[str, float] = dict(grid_state["weather"]["temperatures_c"])
+    for zone_id, meta in SMHI_ZONE_STATIONS.items():
+        try:
+            url = SMHI_METOBS_TEMP_URL.format(station=meta["station"])
+            resp = await client.get(url, timeout=8.0)
+            if resp.status_code == 200:
+                values = resp.json().get("value", [])
+                if values:
+                    temps[zone_id] = round(float(values[-1]["value"]), 1)
+        except Exception:
+            continue
+
+    warnings_list: list[dict[str, str]] = []
+    try:
+        w_resp = await client.get(SMHI_WARNINGS_URL, timeout=8.0)
+        if w_resp.status_code == 200:
+            w_data = w_resp.json()
+            items = w_data if isinstance(w_data, list) else w_data.get("warnings", [])
+            for w in items[:8]:
+                event = (w.get("event") or {}).get("sv") or w.get("headline") or "Vädervarning"
+                areas = w.get("warningAreas") or []
+                severity = "Gul"
+                area_names: list[str] = []
+                for a in areas:
+                    lvl = ((a.get("warningLevel") or {}).get("sv") or "").strip()
+                    if lvl:
+                        severity = lvl
+                    for desc in a.get("affectedAreas") or []:
+                        sv_name = desc.get("sv")
+                        if sv_name and sv_name not in area_names:
+                            area_names.append(sv_name)
+                warnings_list.append({
+                    "event": str(event),
+                    "severity": severity,
+                    "areas": ", ".join(area_names[:3]) if area_names else "Sverige",
+                })
+    except Exception:
+        pass
+
+    grid_state["weather"] = {
+        "temperatures_c": temps,
+        "warnings": warnings_list,
+        "source": "SMHI Öppna Data",
+    }
+
+
+async def fetch_active_outages(client: httpx.AsyncClient) -> None:
+    """
+    Hämtar pågående oplanerade strömavbrott (drabbade hushåll/kunder samt
+    koordinater och beräknad sluttid) från elnätsbolagens publika avbrotts-JSON.
+    """
+    zone_counts = {"SE1": 0, "SE2": 0, "SE3": 0, "SE4": 0}
+    outage_points: list[dict[str, Any]] = []
+    sources_used: list[str] = []
+
+    for label, urls in (("Ellevio", ELLEVIO_OUTAGE_URLS), ("Vattenfall", VATTENFALL_OUTAGE_URLS)):
+        for url in urls:
+            try:
+                resp = await client.get(url, timeout=8.0)
+                if resp.status_code != 200:
+                    continue
+                payload = resp.json()
+                items = payload if isinstance(payload, list) else (
+                    payload.get("outages")
+                    or payload.get("unplanned")
+                    or payload.get("items")
+                    or payload.get("features")
+                    or []
+                )
+                if not isinstance(items, list):
+                    continue
+
+                for idx, item in enumerate(items):
+                    props = item.get("properties", item) if isinstance(item, dict) else {}
+                    geom = item.get("geometry", {}) if isinstance(item, dict) else {}
+                    if not isinstance(props, dict):
+                        continue
+                    outage_type = str(props.get("type") or props.get("category") or "").lower()
+                    if "plan" in outage_type:
+                        continue
+
+                    customers = (
+                        props.get("customersAffected")
+                        or props.get("affectedCustomers")
+                        or props.get("customers")
+                        or props.get("count")
+                        or 0
+                    )
+                    try:
+                        cust_int = int(customers)
+                    except (TypeError, ValueError):
+                        cust_int = 0
+
+                    if cust_int <= 0:
+                        continue
+
+                    county = str(
+                        props.get("county")
+                        or props.get("region")
+                        or props.get("municipality")
+                        or props.get("area")
+                        or ""
+                    )
+                    zone = _county_to_zone(county)
+                    zone_counts[zone] += cust_int
+
+                    lat = props.get("latitude") or props.get("lat")
+                    lon = props.get("longitude") or props.get("lon") or props.get("lng")
+                    coords = geom.get("coordinates") if isinstance(geom, dict) else None
+                    if (lat is None or lon is None) and isinstance(coords, list) and len(coords) >= 2:
+                        lon, lat = coords[0], coords[1]
+
+                    try:
+                        lat_f = float(lat)
+                        lon_f = float(lon)
+                    except (TypeError, ValueError):
+                        lat_f, lon_f = _zone_approx_coords(zone, idx)
+
+                    eta_raw = (
+                        props.get("estimatedRestorationTime")
+                        or props.get("expectedEndTime")
+                        or props.get("endTime")
+                        or ""
+                    )
+                    eta_str = str(eta_raw)[11:16] if len(str(eta_raw)) >= 16 and "T" in str(eta_raw) else (str(eta_raw) or "Pågår")
+
+                    if len(outage_points) < 40:
+                        outage_points.append({
+                            "id": f"{label.lower()}-{idx}",
+                            "operator": label,
+                            "zone": zone,
+                            "municipality": str(props.get("municipality") or county or zone),
+                            "households": cust_int,
+                            "eta": eta_str,
+                            "lat": lat_f,
+                            "lon": lon_f,
+                        })
+
+                sources_used.append(label)
+                break
+            except Exception:
+                continue
+
+    total_outages = sum(zone_counts.values())
+    outage_points.sort(key=lambda p: p["households"], reverse=True)
+    grid_state["outages_households"] = {
+        "SE1": zone_counts["SE1"],
+        "SE2": zone_counts["SE2"],
+        "SE3": zone_counts["SE3"],
+        "SE4": zone_counts["SE4"],
+        "total": total_outages,
+        "points": outage_points[:25],
+        "source": ", ".join(sources_used) if sources_used else "Elnätsbolagens driftinformation",
+    }
+    for z_id in ("SE1", "SE2", "SE3", "SE4"):
+        if z_id in grid_state["areas"]:
+            grid_state["areas"][z_id]["outages_households"] = zone_counts[z_id]
 
 
 async def fetch_fingrid_frequency(client: httpx.AsyncClient) -> bool:
@@ -190,7 +464,6 @@ async def fetch_svk_physical_flows(client: httpx.AsyncClient) -> None:
                 if latest_ts:
                     grid_state["svk_timestamp"] = latest_ts
 
-                # Summera senaste timmens/kvartens nettoflöden per land (positivt = export från SE)
                 latest_rows = [
                     r for r in records
                     if (r.get("start_time_sweden") or r.get("start_time_utc")) == latest_ts
@@ -257,7 +530,6 @@ async def fetch_svk_controlroom_live(client: httpx.AsyncClient) -> bool:
             return False
 
         payload = resp.json()
-        # Kontrollrummet returnerar antingen lista med serier eller objekt med Data/Series
         series_list: list[dict[str, Any]] = []
         if isinstance(payload, list):
             series_list = payload
@@ -310,7 +582,6 @@ async def fetch_svk_controlroom_live(client: httpx.AsyncClient) -> bool:
         grid_state["net_export_mw"] = net_exp
         grid_state["data_sources"]["production"] = "Svenska kraftnät (Kontrollrummet)"
 
-        # Hämta även kartdata / elområdesbalanser (SE1-SE4) och utlandsflöden om tillgängligt
         map_resp = await client.get(SVK_MAP_URL, headers=headers, timeout=12.0)
         areas_updated = False
         if map_resp.status_code == 200:
@@ -328,10 +599,10 @@ async def fetch_svk_controlroom_live(client: httpx.AsyncClient) -> bool:
                                 "consumption_mw": round(z_cons, 1),
                                 "balance_mw": round(z_prod - z_cons, 1),
                                 "price_ore_kwh": grid_state["prices_ore_kwh"].get(z_id, 0.0),
+                                "outages_households": grid_state["outages_households"].get(z_id, 0),
                             }
                             areas_updated = True
 
-            # Utlandskablar från map-endpointen om de finns
             exchanges = map_data.get("Exchanges") or map_data.get("exchanges") or map_data.get("Connections") or []
             if isinstance(exchanges, list) and exchanges:
                 c_flows = {"NO": 0.0, "FI": 0.0, "DK": 0.0, "DE": 0.0, "PL": 0.0, "LT": 0.0}
@@ -350,7 +621,6 @@ async def fetch_svk_controlroom_live(client: httpx.AsyncClient) -> bool:
                 if found_ex:
                     grid_state["interconnectors_mw"] = {k: round(v, 1) for k, v in c_flows.items()}
 
-        # Proportionell elområdesberäkning utifrån verklig totalproduktion om /map inte gav per-område
         if not areas_updated:
             se1_p = round(h_val * 0.42 + w_val * 0.24, 1)
             se1_c = round(c_val * 0.09, 1)
@@ -362,10 +632,10 @@ async def fetch_svk_controlroom_live(client: httpx.AsyncClient) -> bool:
             se4_c = round(max(0.0, c_val - (se1_c + se2_c + se3_c)), 1)
 
             grid_state["areas"] = {
-                "SE1": {"production_mw": se1_p, "consumption_mw": se1_c, "balance_mw": round(se1_p - se1_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE1", 0.0)},
-                "SE2": {"production_mw": se2_p, "consumption_mw": se2_c, "balance_mw": round(se2_p - se2_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE2", 0.0)},
-                "SE3": {"production_mw": se3_p, "consumption_mw": se3_c, "balance_mw": round(se3_p - se3_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE3", 0.0)},
-                "SE4": {"production_mw": se4_p, "consumption_mw": se4_c, "balance_mw": round(se4_p - se4_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE4", 0.0)},
+                "SE1": {"production_mw": se1_p, "consumption_mw": se1_c, "balance_mw": round(se1_p - se1_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE1", 0.0), "outages_households": grid_state["outages_households"].get("SE1", 0)},
+                "SE2": {"production_mw": se2_p, "consumption_mw": se2_c, "balance_mw": round(se2_p - se2_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE2", 0.0), "outages_households": grid_state["outages_households"].get("SE2", 0)},
+                "SE3": {"production_mw": se3_p, "consumption_mw": se3_c, "balance_mw": round(se3_p - se3_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE3", 0.0), "outages_households": grid_state["outages_households"].get("SE3", 0)},
+                "SE4": {"production_mw": se4_p, "consumption_mw": se4_c, "balance_mw": round(se4_p - se4_c, 1), "price_ore_kwh": grid_state["prices_ore_kwh"].get("SE4", 0.0), "outages_households": grid_state["outages_households"].get("SE4", 0)},
             }
 
         grid_state["consumption_mw"] = {
@@ -405,7 +675,6 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient) -> bool:
 
     try:
         for zone_name, eic in SWEDEN_ZONES.items():
-            # 1. Actual Generation per Production Type (A75)
             gen_resp = await client.get(
                 ENTSOE_API_URL,
                 params={
@@ -430,7 +699,6 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient) -> bool:
                         prod_totals[category] += mw_val
                         areas_new[zone_name]["production_mw"] += mw_val
 
-            # 2. Actual Total Load (A65)
             load_resp = await client.get(
                 ENTSOE_API_URL,
                 params={
@@ -456,6 +724,7 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient) -> bool:
                 areas_new[zone_name]["production_mw"] - areas_new[zone_name]["consumption_mw"], 1
             )
             areas_new[zone_name]["price_ore_kwh"] = grid_state["prices_ore_kwh"].get(zone_name, 0.0)
+            areas_new[zone_name]["outages_households"] = grid_state["outages_households"].get(zone_name, 0)
 
         total_prod = round(sum(prod_totals.values()), 1)
         total_cons = round(sum(a["consumption_mw"] for a in areas_new.values()), 1)
@@ -498,7 +767,6 @@ async def fetch_swedish_spot_prices(client: httpx.AsyncClient) -> bool:
             if not isinstance(entries, list) or not entries:
                 continue
 
-            # Hitta den timme eller kvart som matchar nuvarande svensk tid
             current_sek = None
             for entry in entries:
                 start_str = entry.get("time_start")
@@ -510,7 +778,6 @@ async def fetch_swedish_spot_prices(client: httpx.AsyncClient) -> bool:
                         current_sek = float(entry["SEK_per_kWh"])
                         break
 
-            # Fallback till matchande timme om exakt intervall inte träffades
             if current_sek is None:
                 idx = min(now_se.hour, len(entries) - 1)
                 current_sek = float(entries[idx]["SEK_per_kWh"])
@@ -545,22 +812,25 @@ async def fetch_swedish_spot_prices(client: httpx.AsyncClient) -> bool:
 
 
 async def background_poller() -> None:
-    """Bakgrundsloop som pollar Fingrid var 60:e sek och SVK/Elpris var 3:e minut."""
+    """Bakgrundsloop som pollar Fingrid var 60:e sek och SVK/Elpris/SMHI/Avbrott var 3:e minut."""
     async with httpx.AsyncClient(
-        headers={"User-Agent": "SverigeJustNu-GridMonitor/1.2"}
+        headers={"User-Agent": "SverigeJustNu-GridMonitor/1.4"}
     ) as client:
         tick = 0
         while True:
             freq_ok = await fetch_fingrid_frequency(client)
 
             if tick % 3 == 0:
+                await fetch_active_outages(client)
+                await fetch_smhi_weather(client)
                 svk_ok = await fetch_svk_controlroom_live(client)
                 await fetch_svk_physical_flows(client)
                 if not svk_ok:
                     await fetch_entsoe_generation_and_load(client)
                 await fetch_swedish_spot_prices(client)
 
-            # Så fort Fingrid svarar är systemet redo i live-läge
+            recalculate_derived_metrics()
+
             if freq_ok:
                 grid_state["status"] = "live"
 
@@ -578,7 +848,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Sverige Just Nu — Kraftsystemet API",
-    version="1.1.0",
+    version="1.2.0",
     lifespan=lifespan,
 )
 
