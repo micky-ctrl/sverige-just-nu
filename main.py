@@ -168,6 +168,7 @@ grid_state: dict[str, Any] = {
         "SE3": 68.5,
         "SE4": 84.2,
         "average_sweden": 50.4,
+        "history_72h": [],
         "source": "Basvärde",
     },
     "net_export_mw": 3350.0,
@@ -750,44 +751,64 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient) -> bool:
 
 async def fetch_swedish_spot_prices(client: httpx.AsyncClient) -> bool:
     """
-    Hämtar aktuellt spotpris (öre/kWh exkl. moms & avgifter) för SE1–SE4
-    och räknar ut snittpriset för Sverige via elprisetjustnu.se (öppet API).
+    Hämtar aktuellt spotpris (öre/kWh exkl. moms & avgifter) för SE1–SE4,
+    räknar ut snittpriset för Sverige samt bygger en 72-timmars prisgraf
+    de senaste 3 dygnen via elprisetjustnu.se (öppet API).
     """
     now_se = datetime.now(ZoneInfo("Europe/Stockholm"))
-    date_path = now_se.strftime("%Y/%m-%d")
     zone_prices: dict[str, float] = {}
+    hourly_buckets: dict[str, list[float]] = {}
 
     try:
-        for zone in ("SE1", "SE2", "SE3", "SE4"):
-            url = f"{ELPRISET_API_BASE}/{date_path}_{zone}.json"
-            resp = await client.get(url, timeout=10.0)
-            if resp.status_code != 200:
-                continue
-            entries = resp.json()
-            if not isinstance(entries, list) or not entries:
-                continue
+        for day_offset in (-2, -1, 0):
+            target_dt = now_se + timedelta(days=day_offset)
+            date_path = target_dt.strftime("%Y/%m-%d")
 
-            current_sek = None
-            for entry in entries:
-                start_str = entry.get("time_start")
-                end_str = entry.get("time_end")
-                if start_str and end_str:
-                    t_start = datetime.fromisoformat(start_str)
-                    t_end = datetime.fromisoformat(end_str)
-                    if t_start <= now_se < t_end:
-                        current_sek = float(entry["SEK_per_kWh"])
-                        break
+            for zone in ("SE1", "SE2", "SE3", "SE4"):
+                url = f"{ELPRISET_API_BASE}/{date_path}_{zone}.json"
+                resp = await client.get(url, timeout=10.0)
+                if resp.status_code != 200:
+                    continue
+                entries = resp.json()
+                if not isinstance(entries, list) or not entries:
+                    continue
 
-            if current_sek is None:
-                idx = min(now_se.hour, len(entries) - 1)
-                current_sek = float(entries[idx]["SEK_per_kWh"])
+                for entry in entries:
+                    start_str = entry.get("time_start")
+                    end_str = entry.get("time_end")
+                    sek_val = float(entry["SEK_per_kWh"])
+                    ore_val = round(sek_val * 100.0, 1)
 
-            ore_kwh = round(current_sek * 100.0, 1)
-            zone_prices[zone] = ore_kwh
-            if zone in grid_state["areas"]:
-                grid_state["areas"][zone]["price_ore_kwh"] = ore_kwh
+                    if start_str:
+                        t_start = datetime.fromisoformat(start_str)
+                        if t_start <= now_se:
+                            hour_key = t_start.strftime("%Y-%m-%d %H:00")
+                            hourly_buckets.setdefault(hour_key, []).append(ore_val)
+
+                        if day_offset == 0 and end_str:
+                            t_end = datetime.fromisoformat(end_str)
+                            if t_start <= now_se < t_end:
+                                zone_prices[zone] = ore_val
+
+                if day_offset == 0 and zone not in zone_prices:
+                    idx = min(now_se.hour, len(entries) - 1)
+                    zone_prices[zone] = round(float(entries[idx]["SEK_per_kWh"]) * 100.0, 1)
+
+        history_72h = []
+        for ts_key in sorted(hourly_buckets.keys())[-72:]:
+            vals = hourly_buckets[ts_key]
+            if vals:
+                history_72h.append({
+                    "ts": ts_key,
+                    "label": ts_key[5:13] + "h",
+                    "ore": round(sum(vals) / len(vals), 1),
+                })
 
         if len(zone_prices) == 4:
+            for z, ore_kwh in zone_prices.items():
+                if z in grid_state["areas"]:
+                    grid_state["areas"][z]["price_ore_kwh"] = ore_kwh
+
             avg_se = round(sum(zone_prices.values()) / 4.0, 1)
             grid_state["prices_ore_kwh"] = {
                 "SE1": zone_prices["SE1"],
@@ -795,15 +816,13 @@ async def fetch_swedish_spot_prices(client: httpx.AsyncClient) -> bool:
                 "SE3": zone_prices["SE3"],
                 "SE4": zone_prices["SE4"],
                 "average_sweden": avg_se,
+                "history_72h": history_72h,
                 "source": "Elpriset Just Nu (Nord Pool spot)",
             }
             logger.info(
-                "Spotpriser uppdaterade: Snitt %.1f öre/kWh (SE1: %.1f, SE2: %.1f, SE3: %.1f, SE4: %.1f)",
+                "Spotpriser uppdaterade: Snitt %.1f öre/kWh (%d timmar historik)",
                 avg_se,
-                zone_prices["SE1"],
-                zone_prices["SE2"],
-                zone_prices["SE3"],
-                zone_prices["SE4"],
+                len(history_72h),
             )
             return True
     except Exception as exc:
