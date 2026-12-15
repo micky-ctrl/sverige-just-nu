@@ -221,11 +221,18 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
     sit_res, sit_err = await _query_tv("Situation", "1.5", 120)
     wx_res, _ = await _query_tv("WeatherMeasurepoint", "2.1", 120)
     rc_res, _ = await _query_tv("RoadCondition", "1.2", 120)
+    cam_res, _ = await _query_tv(
+        "Camera",
+        "1",
+        30,
+        '<FILTER><EQ name="Active" value="true" /><EXISTS name="PhotoUrl" value="true" /></FILTER>',
+    )
 
     incidents: list[dict[str, Any]] = []
     accidents_count = 0
     roadworks_count = 0
     stations: list[dict[str, Any]] = []
+    cameras: list[dict[str, Any]] = []
     cond_counts = {"dry": 0, "wet": 0, "slippery": 0, "snow_ice": 0}
 
     now_utc = datetime.now(timezone.utc)
@@ -316,6 +323,25 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
             else:
                 cond_counts["snow_ice"] += 1
 
+    for block in cam_res:
+        for cam in block.get("Camera") or []:
+            photo_url = cam.get("PhotoUrl")
+            if not photo_url:
+                continue
+            coords = _parse_wkt_point((cam.get("Geometry") or {}).get("WGS84"))
+            lat, lon = coords if coords else (59.33, 18.06)
+            p_time = str(cam.get("PhotoTime") or "")
+            time_fmt = p_time[11:16] if len(p_time) >= 16 else "Live"
+            cameras.append({
+                "id": str(cam.get("Id") or len(cameras)),
+                "name": str(cam.get("Name") or "Vägkameravy"),
+                "description": str(cam.get("Description") or "Trafikverket Vägkameravy"),
+                "photo_url": str(photo_url),
+                "photo_time": time_fmt,
+                "lat": lat,
+                "lon": lon,
+            })
+
     if incidents:
         incidents.sort(key=lambda x: x["severity"], reverse=True)
         traffic_state["incidents"] = incidents[:60]
@@ -328,6 +354,9 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
         traffic_state["summary"]["coldest_road_c"] = coldest["road_c"]
         traffic_state["summary"]["coldest_station"] = coldest["name"]
         traffic_state["weather_stations"] = stations[:16]
+
+    if cameras:
+        traffic_state["cameras"] = cameras[:15]
 
     total_cond = sum(cond_counts.values())
     if total_cond > 0:
