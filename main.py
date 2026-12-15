@@ -982,10 +982,159 @@ async def fetch_polisen_traffic(client: httpx.AsyncClient) -> bool:
 
 
 async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
-    """Hämtar olyckor, vägarbeten, vägväder, väglag och vägkameror från Trafikverket."""
+    """Hämtar kameror, olyckor, vägväder och väglag från Trafikverket i separata anrop så att ett fel inte stoppar resten."""
     if not TRAFIKVERKET_API_KEY:
         traffic_state["sources"]["trafikverket"] = "TRAFIKVERKET_API_KEY saknas"
         return False
+
+    async def _post_tv_query(query_xml: str, label: str) -> list[dict[str, Any]]:
+        xml_body = f'<REQUEST><LOGIN authenticationkey="{TRAFIKVERKET_API_KEY}" />{query_xml}</REQUEST>'
+        try:
+            r = await client.post(
+                TRAFIKVERKET_URL,
+                content=xml_body.encode("utf-8"),
+                headers={"Content-Type": "text/xml; charset=utf-8"},
+                timeout=15.0,
+            )
+            if r.status_code != 200:
+                logger.warning("Trafikverket %s HTTP %s: %s", label, r.status_code, r.text[:200])
+                return []
+            return r.json().get("RESPONSE", {}).get("RESULT", [])
+        except Exception as exc:
+            logger.warning("Trafikverket %s undantag: %s", label, exc)
+            return []
+
+    cam_res, sit_res, wx_res, cond_res = await asyncio.gather(
+        _post_tv_query(
+            '<QUERY objecttype="Camera" schemaversion="1" limit="40"><FILTER><EQ name="Active" value="true" /></FILTER></QUERY>',
+            "Camera",
+        ),
+        _post_tv_query(
+            '<QUERY objecttype="Situation" schemaversion="1" limit="100"></QUERY>',
+            "Situation",
+        ),
+        _post_tv_query(
+            '<QUERY objecttype="WeatherMeasurepoint" schemaversion="2" limit="120"></QUERY>',
+            "WeatherMeasurepoint",
+        ),
+        _post_tv_query(
+            '<QUERY objecttype="RoadCondition" schemaversion="1.2" limit="100"></QUERY>',
+            "RoadCondition",
+        ),
+    )
+
+    incidents: list[dict[str, Any]] = []
+    accidents_count = 0
+    roadworks_count = 0
+    stations: list[dict[str, Any]] = []
+    cameras: list[dict[str, Any]] = []
+    cond_counts = {"dry": 0, "wet": 0, "slippery": 0, "snow_ice": 0}
+
+    for block in sit_res:
+        for sit in block.get("Situation") or []:
+            for dev in sit.get("Deviation") or []:
+                m_type = str(dev.get("MessageType") or "Störning")
+                sev = int(dev.get("SeverityCode") or 2)
+                is_accident = any(k in m_type.lower() for k in ("olycka", "hinder", "avstäng"))
+                is_roadwork = "vägarbete" in m_type.lower()
+                if is_accident:
+                    accidents_count += 1
+                elif is_roadwork:
+                    roadworks_count += 1
+                coords = _parse_wkt_point((dev.get("Geometry") or {}).get("WGS84"))
+                if not coords:
+                    continue
+                lat, lon = coords
+                incidents.append({
+                    "id": str(sit.get("Id") or len(incidents)),
+                    "category": "accident" if is_accident else ("roadwork" if is_roadwork else "closure"),
+                    "type": m_type,
+                    "road": str(dev.get("RoadNumber") or "Väg"),
+                    "location": str(dev.get("LocationDescriptor") or "Sverige"),
+                    "message": str(dev.get("Message") or m_type),
+                    "severity": sev,
+                    "lat": lat,
+                    "lon": lon,
+                })
+
+    for block in wx_res:
+        for mp in block.get("WeatherMeasurepoint") or []:
+            obs = mp.get("Observation") or {}
+            air = ((obs.get("Air") or {}).get("Temperature") or {}).get("Value")
+            surf = ((obs.get("Surface") or {}).get("Temperature") or {}).get("Value")
+            wind = ((obs.get("Wind") or {}).get("Speed") or {}).get("Value")
+            precip = ((obs.get("Weather") or {}).get("Precipitation")) or "Uppehåll"
+            if surf is None and air is None:
+                continue
+            stations.append({
+                "id": str(mp.get("Id") or len(stations)),
+                "name": str(mp.get("Name") or "Vägväderstation"),
+                "road": str(mp.get("Name") or "").split(" ")[0],
+                "air_c": round(float(air), 1) if air is not None else round(float(surf), 1),
+                "road_c": round(float(surf), 1) if surf is not None else round(float(air), 1),
+                "wind_ms": round(float(wind), 1) if wind is not None else 0.0,
+                "precip": str(precip),
+            })
+
+    for block in cam_res:
+        for cam in block.get("Camera") or []:
+            photo_url = cam.get("PhotoUrl")
+            if not photo_url:
+                continue
+            coords = _parse_wkt_point((cam.get("Geometry") or {}).get("WGS84"))
+            lat, lon = coords if coords else (59.33, 18.06)
+            p_time = str(cam.get("PhotoTime") or "")
+            cameras.append({
+                "id": str(cam.get("Id") or len(cameras)),
+                "name": str(cam.get("Name") or "Vägkameravy"),
+                "description": str(cam.get("Description") or ""),
+                "photo_url": photo_url,
+                "photo_time": p_time[11:16] if len(p_time) >= 16 else "Live",
+                "lat": lat,
+                "lon": lon,
+            })
+
+    for block in cond_res:
+        for rc in block.get("RoadCondition") or []:
+            code = int(rc.get("ConditionCode") or 1)
+            if code == 1:
+                cond_counts["dry"] += 1
+            elif code == 2:
+                cond_counts["wet"] += 1
+            elif code == 3:
+                cond_counts["slippery"] += 1
+            else:
+                cond_counts["snow_ice"] += 1
+
+    if incidents:
+        incidents.sort(key=lambda x: x["severity"], reverse=True)
+        traffic_state["incidents"] = incidents[:60]
+        traffic_state["summary"]["active_accidents"] = accidents_count
+        traffic_state["summary"]["roadworks"] = roadworks_count
+
+    if stations:
+        stations.sort(key=lambda s: s["road_c"])
+        traffic_state["summary"]["coldest_road_c"] = stations[0]["road_c"]
+        traffic_state["summary"]["coldest_station"] = stations[0]["name"]
+        traffic_state["weather_stations"] = stations[:16]
+
+    if cameras:
+        traffic_state["cameras"] = cameras[:20]
+
+    total_cond = sum(cond_counts.values())
+    if total_cond > 0:
+        traffic_state["road_condition_share"] = {k: round((v / total_cond) * 100) for k, v in cond_counts.items()}
+        traffic_state["summary"]["slippery_sections"] = cond_counts["slippery"] + cond_counts["snow_ice"]
+
+    any_ok = bool(incidents or stations or cameras or total_cond > 0)
+    traffic_state["sources"]["trafikverket"] = (
+        f"Live ({len(incidents)} händelser, {len(cameras)} kameror, {len(stations)} VViS)"
+        if any_ok
+        else "Inga träffar från Trafikverket"
+    )
+    logger.info("Trafikverket: %d störningar, %d kameror, %d VViS", len(incidents), len(cameras), len(stations))
+    return any_ok
+
 
     xml_query = f"""
     <REQUEST>
