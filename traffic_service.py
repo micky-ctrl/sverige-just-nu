@@ -243,7 +243,7 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
     cam_res, cam_err = await _query_tv(
         "Camera",
         "1",
-        50,
+        300,
         '<FILTER><EQ name="Active" value="true" /><EQ name="Deleted" value="false" /></FILTER>'
         '<INCLUDE>Id</INCLUDE><INCLUDE>Name</INCLUDE><INCLUDE>Description</INCLUDE>'
         '<INCLUDE>PhotoUrl</INCLUDE><INCLUDE>PhotoTime</INCLUDE><INCLUDE>Geometry.WGS84</INCLUDE>',
@@ -388,8 +388,38 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
         traffic_state["weather_stations"] = stations[:16]
 
     if cameras:
-        traffic_state["cameras"] = cameras[:20]
-        traffic_state["sources"]["cameras"] = f"Live ({len(cameras)} vägkameror)"
+        sthlm_cams = [
+            c for c in cameras
+            if 59.15 <= c["lat"] <= 59.55 and 17.65 <= c["lon"] <= 18.45
+        ]
+        gbg_cams = [
+            c for c in cameras
+            if 57.55 <= c["lat"] <= 57.90 and 11.75 <= c["lon"] <= 12.25
+        ]
+        selected_sthlm = sthlm_cams[:10]
+        selected_gbg = gbg_cams[:10]
+
+        # Varva Stockholm och Göteborg så att båda städerna syns löpande
+        blended_cams: list[dict[str, Any]] = []
+        for idx in range(max(len(selected_sthlm), len(selected_gbg))):
+            if idx < len(selected_sthlm):
+                blended_cams.append(selected_sthlm[idx])
+            if idx < len(selected_gbg):
+                blended_cams.append(selected_gbg[idx])
+
+        # Fyll på om någon av städerna hade färre än 10 aktiva kameror just nu
+        if len(blended_cams) < 20:
+            used_ids = {c["id"] for c in blended_cams}
+            for c in cameras:
+                if c["id"] not in used_ids:
+                    blended_cams.append(c)
+                    if len(blended_cams) >= 20:
+                        break
+
+        traffic_state["cameras"] = blended_cams[:20]
+        traffic_state["sources"]["cameras"] = (
+            f"Live ({len(selected_sthlm)} Sthlm + {len(selected_gbg)} Gbg)"
+        )
     elif not cam_err:
         traffic_state["sources"]["cameras"] = "0 kameror med PhotoUrl i svaret"
 
