@@ -13,7 +13,7 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 # Ladda eventuella lokala miljövariabler från .env (används ej i produktion om Render/moln-env används)
@@ -1054,8 +1054,8 @@ if os.path.isdir("static"):
     @app.get("/Bubbeljakten")
     @app.get("/bubbeljakten")
     async def serve_bubbeljakten():
-        """Dold sidoväg för barnens arkadspel (länkas ej från huvudsidan)."""
+        """Dold sidoväg för barnens arkadspel (dirigerar till mappen så CSS/bilder laddas)."""
         for candidate in ("static/Bubbeljakten/index.html", "static/bubbeljakten/index.html"):
             if os.path.isfile(candidate):
-                return FileResponse(candidate)
+                return RedirectResponse(url=f"/{candidate}")
         return JSONResponse({"detail": "Spelets mapp hittades inte."}, status_code=404)
