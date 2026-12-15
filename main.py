@@ -65,9 +65,9 @@ async def get_traffic_status():
 @app.get("/api/camera-proxy")
 async def proxy_camera_image(url: str = Query(..., description="Trafikverket PhotoUrl")):
     """Proxyar Trafikverkets kamerabilder så webbläsaren slipper CORS-blockering."""
-    if not url.startswith("https://api.trafikinfo.trafikverket.se/"):
+    if not (url.startswith("https://") and "trafikverket.se/" in url):
         raise HTTPException(status_code=400, detail="Endast Trafikverkets kamerabilder tillåts.")
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
         resp = await client.get(url)
         if resp.status_code != 200:
             raise HTTPException(status_code=502, detail="Kunde inte hämta kamerabild.")
@@ -78,6 +78,7 @@ async def proxy_camera_image(url: str = Query(..., description="Trafikverket Pho
 @app.get("/api/health")
 async def health_check():
     """Hälsokontroll och källstatus för samtliga API-kopplingar."""
+    cams = traffic_state.get("cameras") or []
     return {
         "ok": True,
         "status": grid_state["status"],
@@ -90,6 +91,9 @@ async def health_check():
         "entsoe_key_configured": bool(ENTSOE_API_KEY),
         "trafikverket_key_configured": bool(TRAFIKVERKET_API_KEY),
         "trafikverket_source_status": traffic_state["sources"].get("trafikverket"),
+        "cameras_status": traffic_state["sources"].get("cameras"),
+        "cameras_count": len(cams),
+        "sample_camera_url": cams[0]["photo_url"] if cams else None,
         "updated_at_utc": grid_state["updated_at_utc"],
     }
 
