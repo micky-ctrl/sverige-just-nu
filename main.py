@@ -38,6 +38,7 @@ ELPRISET_API_BASE = "https://www.elprisetjustnu.se/api/v1/prices"
 SMHI_METOBS_TEMP_URL = "https://opendata-download-metobs.smhi.se/api/version/1.0/parameter/1/station/{station}/period/latest-hour/data.json"
 SMHI_WARNINGS_URL = "https://opendata-download-warnings.smhi.se/ibww/api/version/1/warning.json"
 TRAFIKVERKET_URL = "https://api.trafikinfo.trafikverket.se/v2/data.json"
+TRAFIKVERKET_DATEX_URL = "https://api.trafikinfo.trafikverket.se/v2/datex.json"
 POLISEN_EVENTS_URL = "https://polisen.se/api/events"
 
 TRAFFIC_POLICE_TYPES = {
@@ -982,42 +983,56 @@ async def fetch_polisen_traffic(client: httpx.AsyncClient) -> bool:
 
 
 async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
-    """Hämtar kameror, olyckor, vägväder och väglag från Trafikverket i separata anrop så att ett fel inte stoppar resten."""
+    """Hämtar kameror (DATEX II v3.1), olyckor, vägväder och väglag från Trafikverket i separata anrop."""
     if not TRAFIKVERKET_API_KEY:
         traffic_state["sources"]["trafikverket"] = "TRAFIKVERKET_API_KEY saknas"
         return False
 
-    async def _post_tv_query(query_xml: str, label: str) -> list[dict[str, Any]]:
+    async def _post_tv_query(url: str, query_xml: str, label: str) -> list[dict[str, Any]]:
         xml_body = f'<REQUEST><LOGIN authenticationkey="{TRAFIKVERKET_API_KEY}" />{query_xml}</REQUEST>'
         try:
             r = await client.post(
-                TRAFIKVERKET_URL,
+                url,
                 content=xml_body.encode("utf-8"),
                 headers={"Content-Type": "text/xml; charset=utf-8"},
                 timeout=15.0,
             )
             if r.status_code != 200:
-                logger.warning("Trafikverket %s HTTP %s: %s", label, r.status_code, r.text[:200])
+                logger.warning("Trafikverket %s HTTP %s: %s", label, r.status_code, r.text[:250])
                 return []
             return r.json().get("RESPONSE", {}).get("RESULT", [])
         except Exception as exc:
             logger.warning("Trafikverket %s undantag: %s", label, exc)
             return []
 
-    cam_res, sit_res, wx_res, cond_res = await asyncio.gather(
+    cam_meta_res, cam_stat_res, cam_v1_res, sit_res, wx_res, cond_res = await asyncio.gather(
         _post_tv_query(
-            '<QUERY objecttype="Camera" schemaversion="1" limit="40"><FILTER><EQ name="Active" value="true" /></FILTER></QUERY>',
-            "Camera",
+            TRAFIKVERKET_DATEX_URL,
+            '<QUERY objecttype="cctv:cctvCameraMetadataRecord" namespace="camera" schemaversion="3.1" limit="40"><FILTER></FILTER></QUERY>',
+            "CameraMetaDatex",
         ),
         _post_tv_query(
+            TRAFIKVERKET_DATEX_URL,
+            '<QUERY objecttype="cctv:cctvCameraStatus" namespace="camera" schemaversion="3.1" limit="40"><FILTER></FILTER></QUERY>',
+            "CameraStatusDatex",
+        ),
+        _post_tv_query(
+            TRAFIKVERKET_URL,
+            '<QUERY objecttype="Camera" schemaversion="1" limit="40"><FILTER></FILTER></QUERY>',
+            "CameraV1",
+        ),
+        _post_tv_query(
+            TRAFIKVERKET_URL,
             '<QUERY objecttype="Situation" schemaversion="1" limit="100"></QUERY>',
             "Situation",
         ),
         _post_tv_query(
+            TRAFIKVERKET_URL,
             '<QUERY objecttype="WeatherMeasurepoint" schemaversion="2" limit="120"></QUERY>',
             "WeatherMeasurepoint",
         ),
         _post_tv_query(
+            TRAFIKVERKET_URL,
             '<QUERY objecttype="RoadCondition" schemaversion="1.2" limit="100"></QUERY>',
             "RoadCondition",
         ),
@@ -1076,23 +1091,101 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
                 "precip": str(precip),
             })
 
-    for block in cam_res:
-        for cam in block.get("Camera") or []:
-            photo_url = cam.get("PhotoUrl")
-            if not photo_url:
-                continue
-            coords = _parse_wkt_point((cam.get("Geometry") or {}).get("WGS84"))
-            lat, lon = coords if coords else (59.33, 18.06)
-            p_time = str(cam.get("PhotoTime") or "")
-            cameras.append({
-                "id": str(cam.get("Id") or len(cameras)),
-                "name": str(cam.get("Name") or "Vägkameravy"),
-                "description": str(cam.get("Description") or ""),
-                "photo_url": photo_url,
-                "photo_time": p_time[11:16] if len(p_time) >= 16 else "Live",
-                "lat": lat,
-                "lon": lon,
-            })
+    # 1. Parsa DATEX II v3.1 kameror (metadata + status med stillbilds-URL)
+    datex_status_by_id: dict[str, dict[str, Any]] = {}
+    for block in cam_stat_res:
+        for st in block.get("cctv:cctvCameraStatus") or block.get("cctvCameraStatus") or []:
+            ref = st.get("cctv:cctvCameraReference") or st.get("cctvCameraReference") or {}
+            cam_id = str(ref.get("@id") or ref.get("id") or st.get("@id") or st.get("id") or "")
+            still_data = st.get("cctv:cctvStillImageData") or st.get("cctvStillImageData") or {}
+            if isinstance(still_data, list) and still_data:
+                still_data = still_data[0]
+            url_obj = (
+                still_data.get("cctv:cctvStillImageUrl")
+                or still_data.get("cctvStillImageUrl")
+                or st.get("cctv:cctvStillImageUrl")
+                or st.get("cctvStillImageUrl")
+                or ""
+            )
+            img_url = url_obj.get("url") if isinstance(url_obj, dict) else str(url_obj or "")
+            img_time = str(
+                still_data.get("cctv:cctvStillImageTime")
+                or still_data.get("cctvStillImageTime")
+                or st.get("cctv:cctvCameraStatusTime")
+                or ""
+            )
+            if cam_id and img_url:
+                datex_status_by_id[cam_id] = {"url": img_url, "time": img_time}
+
+    for block in cam_meta_res:
+        for rec in block.get("cctv:cctvCameraMetadataRecord") or block.get("cctvCameraMetadataRecord") or []:
+            cam_id = str(rec.get("@id") or rec.get("id") or "")
+            ident_raw = rec.get("cctv:cctvCameraIdentification") or rec.get("cctvCameraIdentification") or "Vägkameravy"
+            if isinstance(ident_raw, dict):
+                vals = ident_raw.get("values") or {}
+                val_list = vals.get("value") if isinstance(vals, dict) else vals
+                cam_name = val_list[0].get("#text") if isinstance(val_list, list) and val_list else str(ident_raw)
+            else:
+                cam_name = str(ident_raw)
+
+            desc_raw = rec.get("cctv:cctvCameraSiteLocalDescription") or rec.get("cctvCameraSiteLocalDescription") or ""
+            if isinstance(desc_raw, dict):
+                vals = desc_raw.get("values") or {}
+                val_list = vals.get("value") if isinstance(vals, dict) else vals
+                cam_desc = val_list[0].get("#text") if isinstance(val_list, list) and val_list else ""
+            else:
+                cam_desc = str(desc_raw)
+
+            lat, lon = 59.33, 18.06
+            loc_ref = rec.get("cctv:cctvCameraLocation") or rec.get("cctvCameraLocation") or {}
+            pt_coords = (
+                ((loc_ref.get("loc:pointByCoordinates") or loc_ref.get("pointByCoordinates") or {})
+                 .get("loc:pointCoordinates") or (loc_ref.get("pointByCoordinates") or {}).get("pointCoordinates") or {})
+            )
+            if pt_coords:
+                try:
+                    lat = float(pt_coords.get("loc:latitude") or pt_coords.get("latitude") or lat)
+                    lon = float(pt_coords.get("loc:longitude") or pt_coords.get("longitude") or lon)
+                except (TypeError, ValueError):
+                    pass
+
+            st_info = datex_status_by_id.get(cam_id)
+            if not st_info and datex_status_by_id:
+                # Om ID-nycklarna skiljer sig i format, plocka nästa tillgängliga stillbild
+                _, st_info = next(iter(datex_status_by_id.items()))
+                datex_status_by_id.pop(_, None)
+
+            if st_info and st_info.get("url"):
+                p_time = st_info.get("time", "")
+                cameras.append({
+                    "id": cam_id or f"datex-{len(cameras)}",
+                    "name": cam_name,
+                    "description": cam_desc or "Trafikverket livekamera",
+                    "photo_url": st_info["url"],
+                    "photo_time": p_time[11:16] if len(p_time) >= 16 else "LIVE",
+                    "lat": lat,
+                    "lon": lon,
+                })
+
+    # 2. Fallback till äldre Camera v1 om den svarar
+    if not cameras:
+        for block in cam_v1_res:
+            for cam in block.get("Camera") or []:
+                photo_url = cam.get("PhotoUrl")
+                if not photo_url:
+                    continue
+                coords = _parse_wkt_point((cam.get("Geometry") or {}).get("WGS84"))
+                lat, lon = coords if coords else (59.33, 18.06)
+                p_time = str(cam.get("PhotoTime") or "")
+                cameras.append({
+                    "id": str(cam.get("Id") or len(cameras)),
+                    "name": str(cam.get("Name") or "Vägkameravy"),
+                    "description": str(cam.get("Description") or ""),
+                    "photo_url": photo_url,
+                    "photo_time": p_time[11:16] if len(p_time) >= 16 else "LIVE",
+                    "lat": lat,
+                    "lon": lon,
+                })
 
     for block in cond_res:
         for rc in block.get("RoadCondition") or []:
@@ -1134,173 +1227,6 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
     )
     logger.info("Trafikverket: %d störningar, %d kameror, %d VViS", len(incidents), len(cameras), len(stations))
     return any_ok
-
-
-    xml_query = f"""
-    <REQUEST>
-      <LOGIN authenticationkey="{TRAFIKVERKET_API_KEY}" />
-      <QUERY objecttype="Situation" schemaversion="1.5" limit="100">
-        <INCLUDE>Id</INCLUDE>
-        <INCLUDE>Deviation.MessageType</INCLUDE>
-        <INCLUDE>Deviation.Message</INCLUDE>
-        <INCLUDE>Deviation.RoadNumber</INCLUDE>
-        <INCLUDE>Deviation.LocationDescriptor</INCLUDE>
-        <INCLUDE>Deviation.SeverityCode</INCLUDE>
-        <INCLUDE>Deviation.Geometry.WGS84</INCLUDE>
-      </QUERY>
-      <QUERY objecttype="WeatherMeasurepoint" schemaversion="2.1" limit="120">
-        <INCLUDE>Id</INCLUDE>
-        <INCLUDE>Name</INCLUDE>
-        <INCLUDE>Geometry.WGS84</INCLUDE>
-        <INCLUDE>Observation.Air.Temperature.Value</INCLUDE>
-        <INCLUDE>Observation.Surface.Temperature.Value</INCLUDE>
-        <INCLUDE>Observation.Wind.Speed.Value</INCLUDE>
-        <INCLUDE>Observation.Weather.Precipitation</INCLUDE>
-      </QUERY>
-      <QUERY objecttype="Camera" schemaversion="1" limit="30">
-        <FILTER>
-          <EQ name="Active" value="true" />
-        </FILTER>
-        <INCLUDE>Id</INCLUDE>
-        <INCLUDE>Name</INCLUDE>
-        <INCLUDE>Description</INCLUDE>
-        <INCLUDE>PhotoUrl</INCLUDE>
-        <INCLUDE>PhotoTime</INCLUDE>
-        <INCLUDE>Geometry.WGS84</INCLUDE>
-      </QUERY>
-      <QUERY objecttype="RoadCondition" schemaversion="1.2" limit="100">
-        <INCLUDE>ConditionCode</INCLUDE>
-        <INCLUDE>ConditionText</INCLUDE>
-        <INCLUDE>RoadNumber</INCLUDE>
-      </QUERY>
-    </REQUEST>
-    """.strip()
-
-    try:
-        resp = await client.post(
-            TRAFIKVERKET_URL,
-            content=xml_query.encode("utf-8"),
-            headers={"Content-Type": "text/xml; charset=utf-8"},
-            timeout=20.0,
-        )
-        if resp.status_code != 200:
-            err_snippet = resp.text[:250]
-            logger.error("Trafikverket API HTTP %s: %s", resp.status_code, err_snippet)
-            traffic_state["sources"]["trafikverket"] = f"Fel HTTP {resp.status_code}"
-            return False
-
-        results = resp.json().get("RESPONSE", {}).get("RESULT", [])
-        incidents: list[dict[str, Any]] = []
-        accidents_count = 0
-        roadworks_count = 0
-        stations: list[dict[str, Any]] = []
-        cameras: list[dict[str, Any]] = []
-        cond_counts = {"dry": 0, "wet": 0, "slippery": 0, "snow_ice": 0}
-
-        for block in results:
-            if "Situation" in block:
-                for sit in block["Situation"]:
-                    for dev in sit.get("Deviation") or []:
-                        m_type = str(dev.get("MessageType") or "Störning")
-                        sev = int(dev.get("SeverityCode") or 2)
-                        is_accident = any(k in m_type.lower() for k in ("olycka", "hinder", "avstäng"))
-                        is_roadwork = "vägarbete" in m_type.lower()
-                        if is_accident:
-                            accidents_count += 1
-                        elif is_roadwork:
-                            roadworks_count += 1
-                        coords = _parse_wkt_point((dev.get("Geometry") or {}).get("WGS84"))
-                        if not coords:
-                            continue
-                        lat, lon = coords
-                        incidents.append({
-                            "id": str(sit.get("Id") or len(incidents)),
-                            "category": "accident" if is_accident else ("roadwork" if is_roadwork else "closure"),
-                            "type": m_type,
-                            "road": str(dev.get("RoadNumber") or "Väg"),
-                            "location": str(dev.get("LocationDescriptor") or "Sverige"),
-                            "message": str(dev.get("Message") or m_type),
-                            "severity": sev,
-                            "lat": lat,
-                            "lon": lon,
-                        })
-
-            elif "WeatherMeasurepoint" in block:
-                for mp in block["WeatherMeasurepoint"]:
-                    obs = mp.get("Observation") or {}
-                    air = ((obs.get("Air") or {}).get("Temperature") or {}).get("Value")
-                    surf = ((obs.get("Surface") or {}).get("Temperature") or {}).get("Value")
-                    wind = ((obs.get("Wind") or {}).get("Speed") or {}).get("Value")
-                    precip = ((obs.get("Weather") or {}).get("Precipitation")) or "Uppehåll"
-                    if surf is None and air is None:
-                        continue
-                    stations.append({
-                        "id": str(mp.get("Id") or len(stations)),
-                        "name": str(mp.get("Name") or "Vägväderstation"),
-                        "road": str(mp.get("Name") or "").split(" ")[0],
-                        "air_c": round(float(air), 1) if air is not None else round(float(surf), 1),
-                        "road_c": round(float(surf), 1) if surf is not None else round(float(air), 1),
-                        "wind_ms": round(float(wind), 1) if wind is not None else 0.0,
-                        "precip": str(precip),
-                    })
-
-            elif "Camera" in block:
-                for cam in block["Camera"]:
-                    photo_url = cam.get("PhotoUrl")
-                    if not photo_url:
-                        continue
-                    coords = _parse_wkt_point((cam.get("Geometry") or {}).get("WGS84"))
-                    lat, lon = coords if coords else (59.33, 18.06)
-                    p_time = str(cam.get("PhotoTime") or "")
-                    cameras.append({
-                        "id": str(cam.get("Id") or len(cameras)),
-                        "name": str(cam.get("Name") or "Vägkameravy"),
-                        "description": str(cam.get("Description") or ""),
-                        "photo_url": photo_url,
-                        "photo_time": p_time[11:16] if len(p_time) >= 16 else "Live",
-                        "lat": lat,
-                        "lon": lon,
-                    })
-
-            elif "RoadCondition" in block:
-                for rc in block["RoadCondition"]:
-                    code = int(rc.get("ConditionCode") or 1)
-                    if code == 1:
-                        cond_counts["dry"] += 1
-                    elif code == 2:
-                        cond_counts["wet"] += 1
-                    elif code == 3:
-                        cond_counts["slippery"] += 1
-                    else:
-                        cond_counts["snow_ice"] += 1
-
-        incidents.sort(key=lambda x: x["severity"], reverse=True)
-        traffic_state["incidents"] = incidents[:60]
-        traffic_state["summary"]["active_accidents"] = accidents_count
-        traffic_state["summary"]["roadworks"] = roadworks_count
-
-        if stations:
-            stations.sort(key=lambda s: s["road_c"])
-            traffic_state["summary"]["coldest_road_c"] = stations[0]["road_c"]
-            traffic_state["summary"]["coldest_station"] = stations[0]["name"]
-            traffic_state["weather_stations"] = stations[:16]
-
-        if cameras:
-            # Prioritera kameror med tydliga namn längs större vägar och behåll upp till 20 st
-            traffic_state["cameras"] = cameras[:20]
-
-        total_cond = sum(cond_counts.values())
-        if total_cond > 0:
-            traffic_state["road_condition_share"] = {k: round((v / total_cond) * 100) for k, v in cond_counts.items()}
-            traffic_state["summary"]["slippery_sections"] = cond_counts["slippery"] + cond_counts["snow_ice"]
-
-        traffic_state["sources"]["trafikverket"] = f"Live ({len(incidents)} händelser, {len(cameras)} kameror)"
-        logger.info("Trafikverket live: %d störningar, %d kameror, %d VViS", len(incidents), len(cameras), len(stations))
-        return True
-    except Exception as exc:
-        logger.error("Fel vid hämtning från Trafikverket: %s", exc)
-        traffic_state["sources"]["trafikverket"] = f"Fel: {exc}"
-        return False
 
 
 async def traffic_poller() -> None:
