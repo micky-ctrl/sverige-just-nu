@@ -1135,7 +1135,8 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
             traffic_state["weather_stations"] = stations[:16]
 
         if cameras:
-            traffic_state["cameras"] = cameras[:15]
+            # Prioritera kameror med tydliga namn längs större vägar och behåll upp till 20 st
+            traffic_state["cameras"] = cameras[:20]
 
         total_cond = sum(cond_counts.values())
         if total_cond > 0:
@@ -1198,13 +1199,20 @@ async def get_traffic_status():
 
 @app.get("/api/camera-proxy")
 async def proxy_camera_image(url: str = Query(..., description="Trafikverket PhotoUrl")):
-    if not url.startswith("https://api.trafikinfo.trafikverket.se/"):
+    if not (
+        url.startswith("https://api.trafikinfo.trafikverket.se/")
+        or url.startswith("http://api.trafikinfo.trafikverket.se/")
+    ):
         raise HTTPException(status_code=400, detail="Endast Trafikverkets kamerabilder tillåts.")
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
         resp = await client.get(url)
         if resp.status_code != 200:
             raise HTTPException(status_code=502, detail="Kunde inte hämta kamerabild.")
-        return Response(content=resp.content, media_type=resp.headers.get("content-type", "image/jpeg"))
+        return Response(
+            content=resp.content,
+            media_type=resp.headers.get("content-type", "image/jpeg"),
+            headers={"Cache-Control": "no-cache, max-age=30"},
+        )
 
 
 @app.get("/api/health")
