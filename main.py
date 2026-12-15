@@ -954,69 +954,69 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
 
 
 async def background_poller() -> None:
-    """Bakgrundsloop som uppdaterar kraftsystemet och vägnätet regelbundet."""
+    """Bakgrundsloop för kraftsystemet (SvK, Fingrid, spotpriser, väder & avbrott)."""
     last_heavy_fetch = 0.0
     async with httpx.AsyncClient(headers={"User-Agent": "SverigeJustNu-GridMonitor/1.0"}) as client:
         while True:
-            now_mono = time.monotonic()
+            try:
+                now_mono = time.monotonic()
 
-            # 1. Kraftsystemet: SvK & Fingrid (var 30:e sekund)
-            svk_ok = await fetch_svk_controlroom(client)
-            fingrid_ok = await fetch_fingrid_frequency(client)
+                # 1. Snabba realtidsflöden: SvK & Fingrid (var 30:e sekund)
+                svk_ok, fingrid_ok = await asyncio.gather(
+                    fetch_svk_controlroom(client),
+                    fetch_fingrid_frequency(client),
+                    return_exceptions=True,
+                )
 
-            if svk_ok or fingrid_ok:
-                grid_state["status"] = "live"
+                if svk_ok is True or fingrid_ok is True:
+                    grid_state["status"] = "live"
 
-            grid_state["updated_at_utc"] = datetime.now(timezone.utc).isoformat()
+                grid_state["updated_at_utc"] = datetime.now(timezone.utc).isoformat()
 
-            # 2. Tunga/långsamma datakällor (varannan minut): Spotpriser, strömavbrott, väder, Trafikverket & Polisen
-            if now_mono - last_heavy_fetch >= 120 or last_heavy_fetch == 0.0:
-                await fetch_spot_prices(client)
-                await fetch_power_outages(client)
-                await fetch_smhi_weather(client)
-                await fetch_entsoe_crossborder(client)
-
-                pol_ok = await fetch_polisen_traffic(client)
-                await fetch_smhi_traffic_warnings(client)
-                tv_ok = await fetch_trafikverket_data(client)
-                if tv_ok or pol_ok:
-                    traffic_state["status"] = "live"
-                traffic_state["trafikverket_configured"] = bool(TRAFIKVERKET_API_KEY)
-                traffic_state["updated_at_utc"] = datetime.now(timezone.utc).isoformat()
-
-                last_heavy_fetch = now_mono
+                # 2. Tunga datakällor parallellt (varannan minut)
+                if now_mono - last_heavy_fetch >= 120 or last_heavy_fetch == 0.0:
+                    await asyncio.gather(
+                        fetch_spot_prices(client),
+                        fetch_power_outages(client),
+                        fetch_smhi_weather(client),
+                        fetch_entsoe_crossborder(client),
+                        return_exceptions=True,
+                    )
+                    last_heavy_fetch = now_mono
+            except Exception as exc:
+                logger.error("Oväntat fel i grid background_poller: %s", exc)
 
             await asyncio.sleep(30)
 
 
+async def traffic_background_poller() -> None:
+    """Separat bakgrundsloop för vägnätet (Trafikverket, Polisen & SMHI) så elnätet aldrig blockeras."""
+    async with httpx.AsyncClient(headers={"User-Agent": "SverigeJustNu-TrafficMonitor/1.0"}) as client:
+        while True:
+            try:
+                pol_ok, _, tv_ok = await asyncio.gather(
+                    fetch_polisen_traffic(client),
+                    fetch_smhi_traffic_warnings(client),
+                    fetch_trafikverket_data(client),
+                    return_exceptions=True,
+                )
+                if tv_ok is True or pol_ok is True:
+                    traffic_state["status"] = "live"
+                traffic_state["trafikverket_configured"] = bool(TRAFIKVERKET_API_KEY)
+                traffic_state["updated_at_utc"] = datetime.now(timezone.utc).isoformat()
+            except Exception as exc:
+                logger.error("Oväntat fel i traffic_background_poller: %s", exc)
+
+            await asyncio.sleep(120)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    task = asyncio.create_task(background_poller())
+    grid_task = asyncio.create_task(background_poller())
+    traffic_task = asyncio.create_task(traffic_background_poller())
     yield
-    task.cancel()
-
-
-app = FastAPI(
-    title="Sverige Just Nu — Kraftsystemet & Vägnätet API",
-    version="1.2.0",
-    lifespan=lifespan,
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["GET"],
-    allow_headers=["*"],
-)
-
-
-@app.get("/api/grid")
-async def get_grid_status():
-    """Returnerar senaste realtidsdata för Sveriges elsystem."""
-    return grid_state
-
-
-@app.get("/api/traffic")
+    grid_task.cancel()
+    traffic_task.cancel()
 async def get_traffic_status():
     """Returnerar senaste realtidsdata för Sveriges vägnät och trafik."""
     return traffic_state
