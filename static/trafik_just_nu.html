@@ -275,7 +275,7 @@
           </div>
         </div>
 
-        <div class="relative w-full h-36 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden">
+        <div class="relative w-full h-56 xl:h-60 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden">
           <img id="cam-image" src="" alt="Vägkamerabild" class="w-full h-full object-cover hidden" onerror="handleCameraImageError()" />
           <canvas id="cam-sim-canvas" class="w-full h-full block"></canvas>
 
@@ -677,7 +677,7 @@
       const c = document.getElementById('cam-sim-canvas');
       const ctx = c.getContext('2d');
       const w = c.width = c.parentElement.clientWidth || 320;
-      const h = c.height = c.parentElement.clientHeight || 144;
+      const h = c.height = c.parentElement.clientHeight || 224;
 
       const sky = ctx.createLinearGradient(0, 0, 0, h * 0.55);
       sky.addColorStop(0, '#09111e');
