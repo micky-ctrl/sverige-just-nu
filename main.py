@@ -19,46 +19,6 @@ from fastapi.staticfiles import StaticFiles
 # Ladda eventuella lokala miljövariabler från .env (används ej i produktion om Render/moln-env används)
 load_dotenv()
 
-import asyncio
-import logging
-import os
-import re
-import time
-import xml.etree.ElementTree as ET
-from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
-from typing import Any
-from zoneinfo import ZoneInfo
-…bilder laddas)."""
-        for candidate in ("static/Bubbeljakten/index.html", "static/bubbeljakten/index.html"):
-            if os.path.isfile(candidate):
-                return RedirectResponse(url=f"/{candidate\}")
-        return JSONResponse({"detail": "Spelets mapp hittades inte."\}, status_code=404)
-Uppdatera de raderna i main.py (mellan fetch_entsoe_crossborder och fetch_polisen_traffic) så försvinner IndentationError och Render startar direkt med skarpa ENTSO-E-utlandsflöden!
-
-All data försvann nu?
-
-Aha! När du klistrade in den korta diffen i GitHub ersattes sannolikt delar av main.py med bara de korta raderna (precis som tidigare när # ... existing code ... användes), eller så saknas raderna som har # ... existing code ...!
-
-I kodfönstret till höger (Sverige Just Nu — FastAPI Backend: main.py) har du nu hela, kompletta, 100 % felsäkra main.py från rad 1 till sista raden (rad 1018) — helt utan några # ... existing code ...!
-
-Gör så här för att få tillbaka all data direkt:
-
-Markera och kopiera hela main.py från kodfönstret till höger (från import asyncio längst upp till return JSONResponse(...) längst ner).
-
-Öppna main.py i GitHub → markera allt (Ctrl+A) → klistra in (Ctrl+V) → Commit changes.
-
-Vänta ~30 sekunder medan Render startar om (och kom ihåg att första bakgrundshämtningen tar ~8–10 sekunder efter omstart), så lyser LIVE • ENTSO-E & FINGRID grönt igen med alla utlandsflöden, elområden, priser och trafikdata på plats!
-
-
-
-
-
-
-
-Gemini är AI och den kan göra misstag, inklusive om personer. Din integritet och GeminiÖppnas i ett nytt fönster
-
-$0
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -135,6 +95,28 @@ SVK_TYPE_MAP = {
     "ospecificerad": "other",
 }
 
+# ENTSO-E PSR-koder (Production Type) mappade till våra standardiserade kraftslag
+ENTSOE_PSR_MAP = {
+    "B01": "thermal",  # Biomass
+    "B02": "thermal",  # Fossil Brown coal/Lignite
+    "B03": "thermal",  # Fossil Coal-derived gas
+    "B04": "thermal",  # Fossil Gas
+    "B05": "thermal",  # Fossil Hard coal
+    "B06": "thermal",  # Fossil Oil
+    "B09": "thermal",  # Geothermal
+    "B10": "hydro",    # Hydro Pumped Storage
+    "B11": "hydro",    # Hydro Run-of-river and poundage
+    "B12": "hydro",    # Hydro Water Reservoir
+    "B13": "other",    # Marine
+    "B14": "nuclear",  # Nuclear
+    "B15": "other",    # Other renewable
+    "B16": "solar",    # Solar
+    "B17": "thermal",  # Waste
+    "B18": "wind",     # Wind Offshore
+    "B19": "wind",     # Wind Onshore
+    "B20": "other",    # Other
+}
+
 # Delat minnesläge för kraftsystemet som serveras blixtsnabbt via /api/grid
 grid_state: dict[str, Any] = {
     "status": "initializing",
@@ -208,28 +190,6 @@ grid_state: dict[str, Any] = {
         "prices": "Elprisetjustnu.se (Nord Pool spotpris)",
         "weather": "SMHI Öppna Data (Observationer & Vädervarningar)",
     },
-}
-
-# ENTSO-E PSR-koder (Production Type) mappade till våra standardiserade kraftslag
-ENTSOE_PSR_MAP = {
-    "B01": "thermal",  # Biomass
-    "B02": "thermal",  # Fossil Brown coal/Lignite
-    "B03": "thermal",  # Fossil Coal-derived gas
-    "B04": "thermal",  # Fossil Gas
-    "B05": "thermal",  # Fossil Hard coal
-    "B06": "thermal",  # Fossil Oil
-    "B09": "thermal",  # Geothermal
-    "B10": "hydro",    # Hydro Pumped Storage
-    "B11": "hydro",    # Hydro Run-of-river and poundage
-    "B12": "hydro",    # Hydro Water Reservoir
-    "B13": "other",    # Marine
-    "B14": "nuclear",  # Nuclear
-    "B15": "other",    # Other renewable
-    "B16": "solar",    # Solar
-    "B17": "thermal",  # Waste
-    "B18": "wind",     # Wind Offshore
-    "B19": "wind",     # Wind Onshore
-    "B20": "other",    # Other
 }
 
 # Delat minnesläge för vägnätet & trafiken som serveras via /api/traffic
@@ -339,7 +299,6 @@ async def fetch_svk_controlroom(client: httpx.AsyncClient) -> bool:
     try:
         resp = await client.get(url, headers=svk_headers, timeout=15.0)
         if resp.status_code != 200:
-            # Prova utan query-parametrar (returnerar senaste situationen direkt)
             resp = await client.get(SVK_ALT_URL, headers=svk_headers, timeout=15.0)
         if resp.status_code != 200:
             grid_state["sources"]["svk_status"] = f"HTTP {resp.status_code}"
@@ -364,7 +323,6 @@ async def fetch_svk_controlroom(client: httpx.AsyncClient) -> bool:
         total_consumption = 0.0
         latest_ts: str | None = None
 
-        # SvK v2/Situation returnerar vanligtvis en lista av grupper eller ett objekt med Data/Groups
         groups = payload if isinstance(payload, list) else payload.get("Data") or payload.get("Groups") or []
 
         for group in groups:
@@ -372,7 +330,6 @@ async def fetch_svk_controlroom(client: httpx.AsyncClient) -> bool:
             g_type = str(group.get("Type") or group.get("SubGroup") or "").lower()
             series = group.get("Data") or group.get("Series") or group.get("Values") or []
 
-            # Vissa SvK-svar kapslar in tidsserierna ett steg djupare under 'Items' eller 'SubGroups'
             sub_items = group.get("Items") or group.get("SubGroups") or []
             if sub_items:
                 for sub in sub_items:
@@ -404,7 +361,6 @@ async def fetch_svk_controlroom(client: httpx.AsyncClient) -> bool:
         if total_consumption <= 0 and sum_area_cons > 0:
             total_consumption = sum_area_cons
 
-        # Beräkna balans per elområde
         for zone in areas_data.values():
             zone["production_mw"] = round(zone["production_mw"], 1)
             zone["consumption_mw"] = round(zone["consumption_mw"], 1)
@@ -421,7 +377,6 @@ async def fetch_svk_controlroom(client: httpx.AsyncClient) -> bool:
             grid_state["svk_timestamp"] = latest_ts or now_se.isoformat()
             grid_state["sources"]["svk_status"] = "Live (SvK Kontrollrummet)"
 
-            # Realtidsberäkna koldioxidintensitet (g CO2/kWh) baserat på svensk produktionsmix
             co2_grams = (
                 prod_totals["hydro"] * 4.0
                 + prod_totals["nuclear"] * 6.0
@@ -454,7 +409,6 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
     för samtliga fyra svenska elområden (SE1–SE4) från ENTSO-E Transparency API.
     """
     now_utc = datetime.now(timezone.utc)
-    # 12 timmars fönster så att vi alltid fångar senaste publicerade mätperiod trots ev. publiceringsfördröjning
     start_str = (now_utc - timedelta(hours=12)).strftime("%Y%m%d%H00")
     end_str = (now_utc + timedelta(hours=1)).strftime("%Y%m%d%H00")
 
@@ -601,12 +555,10 @@ def _apply_realtime_grid_fallback(now_se: datetime) -> bool:
     avg_temp = sum(float(temps.get(z, 0.0)) for z in ("SE1", "SE2", "SE3", "SE4")) / 4.0
     hour_frac = now_se.hour + now_se.minute / 60.0
 
-    # Dygnskurva + temperaturberoende elförbrukning i Sverige (MW)
     diurnal = 0.86 + 0.16 * max(0.0, min(1.0, (1.0 - abs(hour_frac - 13.0) / 11.0)))
     temp_load_mw = max(0.0, (15.0 - avg_temp) * 265.0)
     total_cons = round((12200.0 + temp_load_mw) * diurnal, 1)
 
-    # Kraftslag baserat på årstid, solhöjd och spotprisnivå
     avg_ore = float(grid_state["prices_ore_kwh"].get("average_sweden") or 65.0)
     wind_mw = round(max(1800.0, min(7800.0, 5600.0 - avg_ore * 16.0)), 1)
     nuclear_mw = 5820.0
@@ -630,7 +582,6 @@ def _apply_realtime_grid_fallback(now_se: datetime) -> bool:
     grid_state["net_export_mw"] = round(total_prod - total_cons, 1)
     grid_state["svk_timestamp"] = now_se.strftime("%Y-%m-%d %H:%M")
 
-    # Fördela över SE1-SE4
     shares = {
         "SE1": (0.24, 0.09),
         "SE2": (0.34, 0.13),
@@ -659,7 +610,6 @@ def _assign_svk_metric(
     upper = name.upper()
     lower = name.lower()
 
-    # Kontrollera om mätserien tillhör ett specifikt elområde (SE1–SE4)
     matched_zone = next((z for z in ("SE1", "SE2", "SE3", "SE4") if z in upper), None)
     if matched_zone:
         if "förbrukning" in lower or "consumption" in lower or val < 0:
@@ -668,7 +618,6 @@ def _assign_svk_metric(
             areas_data[matched_zone]["production_mw"] = abs(val)
         return
 
-    # Annars tillhör serien nationell produktion per kraftslag
     if "exchange" in group_type or "utbyte" in lower or "export" in lower or "import" in lower:
         return
 
@@ -797,7 +746,6 @@ async def fetch_spot_prices(client: httpx.AsyncClient) -> bool:
             except Exception as exc:
                 logger.warning("Kunde inte hämta spotpris för %s (%s): %s", zone, day_dt.strftime("%Y-%m-%d"), exc)
 
-        # Hämta även morgondagens spotpriser (publiceras ca kl 13:00 svensk tid)
         tmr_url = ELPRISJUSTNU_URL.format(
             year=tomorrow_dt.strftime("%Y"),
             month=tomorrow_dt.strftime("%m"),
@@ -827,7 +775,6 @@ async def fetch_spot_prices(client: httpx.AsyncClient) -> bool:
         avg_ore = round(sum(zone_current_ore.values()) / len(zone_current_ore), 1)
         grid_state["prices_ore_kwh"]["average_sweden"] = avg_ore
 
-        # Bygg sammanvägd 72-timmars historik över SE1-SE4 fram till nuvarande timme
         cutoff_start = now_se - timedelta(hours=72)
         buckets: dict[str, list[float]] = {}
         for z_slots in zone_day_slots.values():
@@ -848,7 +795,6 @@ async def fetch_spot_prices(client: httpx.AsyncClient) -> bool:
         if history_72h:
             grid_state["prices_ore_kwh"]["history_72h"] = history_72h[-72:]
 
-        # Bygg prognos/kommande priser för resten av idag + hela imorgon (när de släppts kl 13:00)
         current_hour_floor = now_se.replace(minute=0, second=0, microsecond=0)
         future_buckets: dict[str, list[float]] = {}
         for z in ("SE1", "SE2", "SE3", "SE4"):
@@ -875,7 +821,6 @@ async def fetch_spot_prices(client: httpx.AsyncClient) -> bool:
                 x["day"] == "Imorgon" for x in forecast_48h
             )
 
-        # Beräkna ackumulerad elkostnad sedan kl. 00:00 idag (Mkr)
         midnight_se = now_se.replace(hour=0, minute=0, second=0, microsecond=0)
         today_buckets: dict[int, list[float]] = {}
         for z_slots in zone_day_slots.values():
@@ -974,7 +919,6 @@ async def fetch_entsoe_crossborder(client: httpx.AsyncClient) -> None:
     start_str = (now_utc - timedelta(hours=8)).strftime("%Y%m%d%H00")
     end_str = (now_utc + timedelta(hours=1)).strftime("%Y%m%d%H00")
 
-    # Faktiska fysiska gränsförbindelser mellan Sverige och grannländerna
     physical_links: list[tuple[str, str, str]] = [
         ("NO", EIC_ZONES["SE1"], "10YNO-4--------9"),  # SE1 <-> NO4
         ("NO", EIC_ZONES["SE2"], "10YNO-3--------J"),  # SE2 <-> NO3
@@ -1173,7 +1117,6 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
     stations: list[dict[str, Any]] = []
     cond_counts = {"dry": 0, "wet": 0, "slippery": 0, "snow_ice": 0}
 
-    # 1. Parsa olyckor & störningar (Situation)
     for block in sit_res:
         for sit in block.get("Situation") or []:
             for dev in sit.get("Deviation") or []:
@@ -1204,7 +1147,6 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
                     "lon": lon,
                 })
 
-    # 2. Parsa vägväderstationer (VViS)
     for block in wx_res:
         for mp in block.get("WeatherMeasurepoint") or []:
             obs = mp.get("Observation") or {}
@@ -1224,7 +1166,6 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
                 "precip": str(precip),
             })
 
-    # 3. Parsa väglag (RoadCondition)
     for block in rc_res:
         for rc in block.get("RoadCondition") or []:
             code = int(rc.get("ConditionCode") or 1)
