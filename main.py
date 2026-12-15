@@ -986,6 +986,8 @@ async def fetch_entsoe_crossborder(client: httpx.AsyncClient) -> None:
         ("DK", EIC_ZONES["SE4"], "10YDK-2--------M"),  # SE4 <-> DK2 (Öresund)
         ("DE", EIC_ZONES["SE4"], "10Y1001A1001A82H"),  # SE4 <-> DE (Baltic Cable)
         ("PL", EIC_ZONES["SE4"], "10YPL-AREA-----S"),  # SE4 <-> PL (SwePol)
+        ("LT", EIC_ZONES["SE4"], "10YLT-1001A0008Q"),  # SE4 <-> LT (NordBalt)
+    ]
     cb_sem = asyncio.Semaphore(4)
 
     async def _fetch_dir(country: str, direction: float, in_dom: str, out_dom: str) -> tuple[str, float, bool]:
