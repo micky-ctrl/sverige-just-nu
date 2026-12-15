@@ -148,7 +148,7 @@
     }
   </style>
 </head>
-<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+<body class="min-h-screen 2xl:h-screen 2xl:overflow-hidden flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
 
   <!-- TOPP- OCH STATUSLIST (HEADER) -->
   <header class="glass-panel border-x-0 border-t-0 shrink-0 sticky top-0 z-30 px-3 py-1.5 lg:px-5">
@@ -288,10 +288,10 @@
   </header>
 
   <!-- HUVUDINNEHÅLL: 3-KOLUMNS KONTROLLRUMSLAYOUT -->
-  <main class="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden max-w-[1920px] w-full mx-auto p-2 lg:p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+  <main class="flex-1 min-h-0 2xl:overflow-hidden max-w-[1920px] w-full mx-auto p-2 lg:p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
 
     <!-- VÄNSTERPANEL: ELPRODUKTION, FÖRBRUKNING & ELOMRÅDEN (3 kolumner på desktop) -->
-    <section class="lg:col-span-3 min-h-0 overflow-hidden flex flex-col gap-2 order-2 lg:order-1">
+    <section class="lg:col-span-3 min-h-0 2xl:overflow-hidden flex flex-col gap-2 order-2 lg:order-1">
       
       <!-- Panel 1: Elproduktion per kraftslag -->
       <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-1.5 shrink-0">
@@ -398,7 +398,7 @@
     </section>
 
     <!-- MITTENPANEL: INTERAKTIV SVERIGEKARTA & KRAFTFLÖDEN (6 kolumner på desktop) -->
-    <section class="lg:col-span-6 min-h-0 overflow-hidden flex flex-col order-1 lg:order-2">
+    <section class="lg:col-span-6 min-h-0 2xl:overflow-hidden flex flex-col order-1 lg:order-2">
       <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-0 flex flex-col relative overflow-hidden">
         
         <div class="flex flex-wrap items-center justify-between gap-2 z-10 mb-1.5 shrink-0">
@@ -421,7 +421,7 @@
           </div>
         </div>
 
-        <div id="map-container" class="relative flex-1 h-[380px] sm:h-[440px] lg:h-auto min-h-[260px] w-full rounded-xl bg-[#050811]/90 border border-slate-800/80 overflow-hidden select-none">
+        <div id="map-container" class="relative flex-1 h-[420px] sm:h-[480px] lg:h-[620px] 2xl:h-auto min-h-[300px] w-full rounded-xl bg-[#050811]/90 border border-slate-800/80 overflow-hidden select-none">
           <canvas id="sweden-map-canvas" class="absolute inset-0 w-full h-full block cursor-crosshair"></canvas>
 
           <div class="absolute top-2 left-2 bg-slate-950/85 backdrop-blur-md border border-slate-800/90 rounded-lg p-2 text-[10px] pointer-events-none space-y-0.5 z-10">
@@ -481,7 +481,7 @@
     </section>
 
     <!-- HÖGERPANEL: VÄDER, SPOTPRIS, UTLANDSFÖRBINDELSER, SCENARIER & NÄTMUSIK (3 kolumner på desktop) -->
-    <section class="lg:col-span-3 min-h-0 overflow-hidden flex flex-col gap-2 order-3">
+    <section class="lg:col-span-3 min-h-0 2xl:overflow-hidden flex flex-col gap-2 order-3">
       
       <!-- Panel 1 (Överst): SMHI Väder & Aktiva varningar -->
       <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-1.5 shrink-0">
