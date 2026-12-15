@@ -122,7 +122,7 @@ async def fetch_polisen_traffic(client: httpx.AsyncClient) -> bool:
             return False
 
         now_utc = datetime.now(timezone.utc)
-        max_police_age = timedelta(hours=5)
+        max_police_age = timedelta(hours=2)
 
         parsed_events: list[dict[str, Any]] = []
         for ev in events:
@@ -163,7 +163,7 @@ async def fetch_polisen_traffic(client: httpx.AsyncClient) -> bool:
                 "lon": lon,
                 "url": f"https://polisen.se{ev.get('url', '')}",
             })
-            if len(parsed_events) >= 25:
+            if len(parsed_events) >= 12:
                 break
 
         traffic_state["police_events"] = parsed_events
