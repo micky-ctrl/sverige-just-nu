@@ -75,8 +75,18 @@ traffic_state: dict[str, Any] = {
         "trafikverket": "Inväntar TRAFIKVERKET_API_KEY",
         "polisen": "Polisen.se Öppet API",
         "smhi": "SMHI Vädervarningar",
+        "cameras": "Inväntar kameradata",
     },
 }
+
+
+def _as_dict(val: Any) -> dict[str, Any]:
+    """Returnerar första dict-elementet om Trafikverket skickar en lista i stället för ett objekt."""
+    if isinstance(val, dict):
+        return val
+    if isinstance(val, list) and val and isinstance(val[0], dict):
+        return val[0]
+    return {}
 
 
 def _parse_wkt_point(wkt: str | None) -> tuple[float, float] | None:
@@ -89,6 +99,15 @@ def _parse_wkt_point(wkt: str | None) -> tuple[float, float] | None:
     lon = float(match.group(1))
     lat = float(match.group(2))
     return round(lat, 5), round(lon, 5)
+
+
+def _extract_wgs84(geom: Any) -> tuple[float, float] | None:
+    """Plockar ut WGS84-koordinater ur Geometry oavsett om fältet är dict eller list."""
+    g_dict = _as_dict(geom)
+    wgs = g_dict.get("WGS84")
+    if isinstance(wgs, list) and wgs:
+        wgs = wgs[0]
+    return _parse_wkt_point(wgs if isinstance(wgs, str) else None)
 
 
 async def fetch_polisen_traffic(client: httpx.AsyncClient) -> bool:
@@ -189,8 +208,8 @@ async def fetch_smhi_traffic_warnings(client: httpx.AsyncClient) -> None:
 
 async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
     """
-    Hämtar aktuella olyckor/vägarbeten (Situation), vägväder (WeatherMeasurepoint)
-    och väglag (RoadCondition) från Trafikverkets öppna API och rensar bort gamla/avslutade händelser.
+    Hämtar aktuella olyckor/vägarbeten (Situation), vägväder (WeatherMeasurepoint),
+    väglag (RoadCondition) och vägkameror (Camera) från Trafikverkets öppna API.
     """
     if not TRAFIKVERKET_API_KEY:
         traffic_state["sources"]["trafikverket"] = "Saknar TRAFIKVERKET_API_KEY"
@@ -244,8 +263,11 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
 
     for block in sit_res:
         for sit in block.get("Situation") or []:
-            for dev in sit.get("Deviation") or []:
-                if dev.get("Deleted") is True:
+            devs = sit.get("Deviation") or []
+            if isinstance(devs, dict):
+                devs = [devs]
+            for dev in devs:
+                if not isinstance(dev, dict) or dev.get("Deleted") is True:
                     continue
                 m_type = str(dev.get("MessageType") or "Störning")
                 msg_txt = str(dev.get("Message") or m_type)
@@ -280,7 +302,7 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
                 elif is_roadwork:
                     roadworks_count += 1
 
-                coords = _parse_wkt_point((dev.get("Geometry") or {}).get("WGS84"))
+                coords = _extract_wgs84(dev.get("Geometry"))
                 if not coords:
                     continue
                 lat, lon = coords
@@ -298,11 +320,13 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
 
     for block in wx_res:
         for mp in block.get("WeatherMeasurepoint") or []:
-            obs = mp.get("Observation") or {}
-            air = ((obs.get("Air") or {}).get("Temperature") or {}).get("Value")
-            surf = ((obs.get("Surface") or {}).get("Temperature") or {}).get("Value")
-            wind = ((obs.get("Wind") or {}).get("Speed") or {}).get("Value")
-            precip = ((obs.get("Weather") or {}).get("Precipitation")) or "Uppehåll"
+            if not isinstance(mp, dict):
+                continue
+            obs = _as_dict(mp.get("Observation"))
+            air = _as_dict(_as_dict(obs.get("Air")).get("Temperature")).get("Value")
+            surf = _as_dict(_as_dict(obs.get("Surface")).get("Temperature")).get("Value")
+            wind = _as_dict(_as_dict(obs.get("Wind")).get("Speed")).get("Value")
+            precip = _as_dict(obs.get("Weather")).get("Precipitation") or "Uppehåll"
             if surf is None and air is None:
                 continue
             stations.append({
@@ -317,6 +341,8 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
 
     for block in rc_res:
         for rc in block.get("RoadCondition") or []:
+            if not isinstance(rc, dict):
+                continue
             code = int(rc.get("ConditionCode") or 1)
             if code == 1:
                 cond_counts["dry"] += 1
@@ -329,10 +355,12 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
 
     for block in cam_res:
         for cam in block.get("Camera") or []:
+            if not isinstance(cam, dict):
+                continue
             photo_url = cam.get("PhotoUrl")
             if not photo_url:
                 continue
-            coords = _parse_wkt_point((cam.get("Geometry") or {}).get("WGS84"))
+            coords = _extract_wgs84(cam.get("Geometry"))
             lat, lon = coords if coords else (59.33, 18.06)
             p_time = str(cam.get("PhotoTime") or "")
             time_fmt = p_time[11:16] if len(p_time) >= 16 else "Live"
@@ -372,13 +400,14 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
         }
         traffic_state["summary"]["slippery_sections"] = cond_counts["slippery"] + cond_counts["snow_ice"]
 
-    any_tv_ok = bool(incidents or stations or total_cond > 0)
+    any_tv_ok = bool(incidents or stations or total_cond > 0 or cameras)
     if any_tv_ok:
-        traffic_state["sources"]["trafikverket"] = f"Live ({len(incidents)} störningar, {len(stations)} VViS)"
+        traffic_state["sources"]["trafikverket"] = f"Live ({len(incidents)} störningar, {len(stations)} VViS, {len(cameras)} kameror)"
         logger.info(
-            "Trafikverket uppdaterad: %d störningar, %d VViS-stationer",
+            "Trafikverket uppdaterad: %d störningar, %d VViS-stationer, %d kameror",
             len(incidents),
             len(stations),
+            len(cameras),
         )
     else:
         traffic_state["sources"]["trafikverket"] = sit_err or "Inga träffar från Trafikverket"
