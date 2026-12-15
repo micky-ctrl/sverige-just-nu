@@ -3,9 +3,10 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+import httpx
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from grid_service import (
@@ -59,6 +60,19 @@ async def get_grid_status():
 async def get_traffic_status():
     """Returnerar senaste realtidsdata för Sveriges vägnät och trafik."""
     return traffic_state
+
+
+@app.get("/api/camera-proxy")
+async def proxy_camera_image(url: str = Query(..., description="Trafikverket PhotoUrl")):
+    """Proxyar Trafikverkets kamerabilder så webbläsaren slipper CORS-blockering."""
+    if not url.startswith("https://api.trafikinfo.trafikverket.se/"):
+        raise HTTPException(status_code=400, detail="Endast Trafikverkets kamerabilder tillåts.")
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.get(url)
+        if resp.status_code != 200:
+            raise HTTPException(status_code=502, detail="Kunde inte hämta kamerabild.")
+        content_type = resp.headers.get("content-type", "image/jpeg")
+        return Response(content=resp.content, media_type=content_type)
 
 
 @app.get("/api/health")
