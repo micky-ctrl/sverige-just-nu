@@ -984,13 +984,13 @@ async def fetch_polisen_traffic(client: httpx.AsyncClient) -> bool:
 async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
     """Hämtar olyckor, vägarbeten, vägväder, väglag och vägkameror från Trafikverket."""
     if not TRAFIKVERKET_API_KEY:
+        traffic_state["sources"]["trafikverket"] = "TRAFIKVERKET_API_KEY saknas"
         return False
 
     xml_query = f"""
     <REQUEST>
       <LOGIN authenticationkey="{TRAFIKVERKET_API_KEY}" />
-      <QUERY objecttype="Situation" schemaversion="1.5" limit="120">
-        <FILTER><EQ name="Deviation.Deleted" value="false" /></FILTER>
+      <QUERY objecttype="Situation" schemaversion="1.5" limit="100">
         <INCLUDE>Id</INCLUDE>
         <INCLUDE>Deviation.MessageType</INCLUDE>
         <INCLUDE>Deviation.Message</INCLUDE>
@@ -999,7 +999,7 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
         <INCLUDE>Deviation.SeverityCode</INCLUDE>
         <INCLUDE>Deviation.Geometry.WGS84</INCLUDE>
       </QUERY>
-      <QUERY objecttype="WeatherMeasurepoint" schemaversion="2.1" limit="150">
+      <QUERY objecttype="WeatherMeasurepoint" schemaversion="2.1" limit="120">
         <INCLUDE>Id</INCLUDE>
         <INCLUDE>Name</INCLUDE>
         <INCLUDE>Geometry.WGS84</INCLUDE>
@@ -1008,10 +1008,9 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
         <INCLUDE>Observation.Wind.Speed.Value</INCLUDE>
         <INCLUDE>Observation.Weather.Precipitation</INCLUDE>
       </QUERY>
-      <QUERY objecttype="Camera" schemaversion="1" limit="40">
+      <QUERY objecttype="Camera" schemaversion="1" limit="30">
         <FILTER>
           <EQ name="Active" value="true" />
-          <EXISTS name="PhotoUrl" value="true" />
         </FILTER>
         <INCLUDE>Id</INCLUDE>
         <INCLUDE>Name</INCLUDE>
@@ -1020,7 +1019,7 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
         <INCLUDE>PhotoTime</INCLUDE>
         <INCLUDE>Geometry.WGS84</INCLUDE>
       </QUERY>
-      <QUERY objecttype="RoadCondition" schemaversion="1.2" limit="120">
+      <QUERY objecttype="RoadCondition" schemaversion="1.2" limit="100">
         <INCLUDE>ConditionCode</INCLUDE>
         <INCLUDE>ConditionText</INCLUDE>
         <INCLUDE>RoadNumber</INCLUDE>
@@ -1036,6 +1035,9 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
             timeout=20.0,
         )
         if resp.status_code != 200:
+            err_snippet = resp.text[:250]
+            logger.error("Trafikverket API HTTP %s: %s", resp.status_code, err_snippet)
+            traffic_state["sources"]["trafikverket"] = f"Fel HTTP {resp.status_code}"
             return False
 
         results = resp.json().get("RESPONSE", {}).get("RESULT", [])
@@ -1143,10 +1145,12 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
             traffic_state["road_condition_share"] = {k: round((v / total_cond) * 100) for k, v in cond_counts.items()}
             traffic_state["summary"]["slippery_sections"] = cond_counts["slippery"] + cond_counts["snow_ice"]
 
-        traffic_state["sources"]["trafikverket"] = "Trafikverket Öppet API (Live)"
+        traffic_state["sources"]["trafikverket"] = f"Live ({len(incidents)} händelser, {len(cameras)} kameror)"
+        logger.info("Trafikverket live: %d störningar, %d kameror, %d VViS", len(incidents), len(cameras), len(stations))
         return True
     except Exception as exc:
         logger.error("Fel vid hämtning från Trafikverket: %s", exc)
+        traffic_state["sources"]["trafikverket"] = f"Fel: {exc}"
         return False
 
 
@@ -1199,10 +1203,7 @@ async def get_traffic_status():
 
 @app.get("/api/camera-proxy")
 async def proxy_camera_image(url: str = Query(..., description="Trafikverket PhotoUrl")):
-    if not (
-        url.startswith("https://api.trafikinfo.trafikverket.se/")
-        or url.startswith("http://api.trafikinfo.trafikverket.se/")
-    ):
+    if "trafikverket.se/" not in url or not url.startswith(("https://", "http://")):
         raise HTTPException(status_code=400, detail="Endast Trafikverkets kamerabilder tillåts.")
     async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
         resp = await client.get(url)
@@ -1223,6 +1224,8 @@ async def health_check():
         "fingrid_key_configured": bool(FINGRID_API_KEY),
         "entsoe_key_configured": bool(ENTSOE_API_KEY),
         "trafikverket_key_configured": bool(TRAFIKVERKET_API_KEY),
+        "trafikverket_source_status": traffic_state["sources"]["trafikverket"],
+        "cameras_loaded": len(traffic_state["cameras"]),
         "updated_at_utc": grid_state["updated_at_utc"],
     }
 
