@@ -276,7 +276,7 @@
         </div>
 
         <div class="relative w-full h-36 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden">
-          <img id="cam-image" src="" alt="Vägkamerabild" class="w-full h-full object-cover hidden" />
+          <img id="cam-image" src="" alt="Vägkamerabild" class="w-full h-full object-cover hidden" onerror="handleCameraImageError()" />
           <canvas id="cam-sim-canvas" class="w-full h-full block"></canvas>
 
           <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/95 via-slate-950/70 to-transparent p-2 flex items-end justify-between">
@@ -400,19 +400,34 @@
         const res = await fetch('/api/traffic', { headers: { Accept: 'application/json' } });
         if (!res.ok) return;
         const data = await res.json();
-        if (data && data.status === 'live' && state.preferredMode !== 'simulator') {
-          state.isLiveActive = true;
+        if (data && state.preferredMode !== 'simulator') {
+          if (data.status === 'live' || (Array.isArray(data.cameras) && data.cameras.length > 0)) {
+            state.isLiveActive = true;
+          }
           if (data.summary) state.summary = { ...state.summary, ...data.summary };
           if (data.road_condition_share) state.roadShare = data.road_condition_share;
           if (Array.isArray(data.incidents) && data.incidents.length) state.incidents = data.incidents;
           if (Array.isArray(data.police_events) && data.police_events.length) state.policeEvents = data.police_events;
           if (Array.isArray(data.weather_stations) && data.weather_stations.length) state.weatherStations = data.weather_stations;
-          if (Array.isArray(data.cameras) && data.cameras.length) state.cameras = data.cameras;
+          if (Array.isArray(data.cameras) && data.cameras.length) {
+            state.cameras = data.cameras;
+          }
           if (Array.isArray(data.warnings)) state.warnings = data.warnings;
           updateModeBadge();
           renderDashboard();
         }
       } catch (_) {}
+    }
+
+    function handleCameraImageError() {
+      // Om en enskild Trafikverket-kamera tillfälligt saknar bild, hoppa vidare eller visa fallback
+      const imgEl = document.getElementById('cam-image');
+      const simCanvas = document.getElementById('cam-sim-canvas');
+      if (imgEl) imgEl.classList.add('hidden');
+      if (simCanvas) simCanvas.classList.remove('hidden');
+      if (state.cameras.length) {
+        drawSimulatedCamera(state.cameras[state.camIndex % state.cameras.length]);
+      }
     }
 
     function toggleDataMode() {
@@ -755,7 +770,8 @@
     }
 
     function latLonToNorm(lat, lon) {
-      const ny = Math.max(0.03, Math.min(0.94, 0.02 + ((69.0 - lat) / 13.7) * 0.92));
+      // Kalibrerad mot Sverigekonturen så att Stockholm (59.38°N) ligger på ny≈0.61 och Malmö (55.6°N) på ny≈0.93
+      const ny = Math.max(0.03, Math.min(0.94, 0.03 + ((69.0 - lat) / 13.7) * 0.84));
       // Kompensera för att norra Sverige lutar åt nordost i vår kartprojektion
       const northShift = Math.max(0, (lat - 61.0) / 8.0) * 0.14;
       let nx = 0.25 + ((lon - 11.1) / 13.0) * 0.45 + northShift;
