@@ -67,6 +67,27 @@
       animation: tickerScroll 45s linear infinite;
     }
     .ticker-track:hover { animation-play-state: paused; }
+
+    /* Mörk kontrollrums-scrollbar som smälter in i temat */
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(56, 189, 248, 0.25) rgba(9, 13, 22, 0.6);
+    }
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(9, 13, 22, 0.6);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.24);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(34, 211, 238, 0.45);
+    }
   </style>
 </head>
 <body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
