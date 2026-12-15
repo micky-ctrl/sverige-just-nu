@@ -1017,6 +1017,29 @@ async def lifespan(app: FastAPI):
     yield
     grid_task.cancel()
     traffic_task.cancel()
+
+
+app = FastAPI(
+    title="Sverige Just Nu — Kraftsystemet & Vägnätet API",
+    version="1.2.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/grid")
+async def get_grid_status():
+    """Returnerar senaste realtidsdata för Sveriges kraftsystem."""
+    return grid_state
+
+
+@app.get("/api/traffic")
 async def get_traffic_status():
     """Returnerar senaste realtidsdata för Sveriges vägnät och trafik."""
     return traffic_state
