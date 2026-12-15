@@ -958,7 +958,7 @@
 
     async function tryFetchEndpoint(url) {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
       try {
         const res = await fetch(url, {
           signal: controller.signal,
@@ -995,7 +995,11 @@
 
       if (successResult) {
         const data = successResult.data;
-        const hasValidLive = data && data.status === 'live' && data.production_mw && data.production_mw.total > 0;
+        const hasValidLive = data && (
+          data.status === 'live' ||
+          (data.production_mw && data.production_mw.total > 0) ||
+          (data.prices_ore_kwh && data.prices_ore_kwh.average_sweden > 0)
+        );
         state.backendReachable = true;
         state.lastBackendPayload = data;
         state.lastErrorText = '';
@@ -1019,11 +1023,10 @@
         state.backendReachable = false;
         state.isLiveActive = false;
         state.lastErrorText = lastFail
-          ? `Kunde inte ansluta till ${lastFail.url} (${lastFail.error}). Kontrollera att FastAPI-servern körs på port 8000.`
+          ? `Kunde inte ansluta till ${lastFail.url} (${lastFail.error}). Kontrollera att FastAPI-servern körs.`
           : 'Kunde inte nå FastAPI-servern.';
         if (explicitUserRequest || state.preferredMode === 'live') {
           state.showLiveErrorBanner = true;
-          state.preferredMode = 'simulator';
         }
       }
 
@@ -1163,13 +1166,20 @@
       }
 
       if (state.isLiveActive) {
+        const sourcesObj = (state.lastBackendPayload && state.lastBackendPayload.sources) || {};
+        const isEntsoeActive = String(sourcesObj.entsoe_status || '').startsWith('Live') ||
+          String(state.svkTimestamp || '').includes('ENTSO-E');
+
         btn.className = 'flex items-center gap-2 bg-emerald-500/15 border border-emerald-500/50 hover:border-emerald-400 px-2.5 py-1 rounded-full transition-all cursor-pointer';
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400 live-dot inline-block';
-        badgeTxt.textContent = 'LIVE • SVK & FINGRID';
+        badgeTxt.textContent = isEntsoeActive ? 'LIVE • ENTSO-E & FINGRID' : 'LIVE • SVK & FINGRID';
         badgeTxt.className = 'text-[11px] font-extrabold tracking-wider text-emerald-300 uppercase';
 
         if (state.svkTimestamp) {
-          subline.textContent = `Live-data från Svenska kraftnät (${state.svkTimestamp}) & ${state.freqSource}`;
+          const cleanTs = String(state.svkTimestamp).replace(' (ENTSO-E)', '');
+          subline.textContent = isEntsoeActive
+            ? `Live-data från ENTSO-E Transparency (${cleanTs}) & ${state.freqSource}`
+            : `Live-data från Svenska kraftnät (${cleanTs}) & ${state.freqSource}`;
         }
 
         if (segLive) segLive.className = 'px-1.5 py-0.5 rounded transition cursor-pointer bg-emerald-500/25 text-emerald-300';
@@ -1479,14 +1489,14 @@
 
       // Ackumulerad elkostnad sedan midnatt (Mkr)
       const nowSe = new Date();
-      const hoursToday = nowSe.getHours() + nowSe.getMinutes() / 60 + nowSe.second / 3600;
-      const hourlyMsek = Object.values(biddingZones).reduce((acc, z) => acc + (z.cons * z.priceOre * 1e-5), 0);
+      const hoursToday = nowSe.getHours() + nowSe.getMinutes() / 60 + nowSe.getSeconds() / 3600;
+      const hourlyMsek = Object.values(biddingZones).reduce((acc, z) => acc + ((z.cons || 0) * (z.priceOre || 0) * 1e-5), 0);
       const displayMsek = state.isLiveActive && state.costSinceMidnightMsek > 0
         ? state.costSinceMidnightMsek + ((state.timeTick % 60) / 3600) * hourlyMsek
         : hourlyMsek * hoursToday;
       const costEl = document.getElementById('hdr-cost-midnight');
       if (costEl) {
-        costEl.textContent = `${displayMsek.toFixed(1).replace('.', ',')} Mkr`;
+        costEl.textContent = `${(Number.isFinite(displayMsek) ? displayMsek : 0).toFixed(1).replace('.', ',')} Mkr`;
       }
 
       const outageBox = document.getElementById('hdr-outage-box');
