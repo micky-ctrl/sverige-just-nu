@@ -221,12 +221,16 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
     sit_res, sit_err = await _query_tv("Situation", "1.5", 120)
     wx_res, _ = await _query_tv("WeatherMeasurepoint", "2.1", 120)
     rc_res, _ = await _query_tv("RoadCondition", "1.2", 120)
-    cam_res, _ = await _query_tv(
+    cam_res, cam_err = await _query_tv(
         "Camera",
         "1",
-        30,
-        '<FILTER><EQ name="Active" value="true" /><EXISTS name="PhotoUrl" value="true" /></FILTER>',
+        50,
+        '<FILTER><EQ name="Active" value="true" /><EQ name="Deleted" value="false" /></FILTER>'
+        '<INCLUDE>Id</INCLUDE><INCLUDE>Name</INCLUDE><INCLUDE>Description</INCLUDE>'
+        '<INCLUDE>PhotoUrl</INCLUDE><INCLUDE>PhotoTime</INCLUDE><INCLUDE>Geometry.WGS84</INCLUDE>',
     )
+    if cam_err:
+        traffic_state["sources"]["cameras"] = cam_err
 
     incidents: list[dict[str, Any]] = []
     accidents_count = 0
@@ -356,7 +360,8 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
         traffic_state["weather_stations"] = stations[:16]
 
     if cameras:
-        traffic_state["cameras"] = cameras[:15]
+        traffic_state["cameras"] = cameras[:20]
+        traffic_state["sources"]["cameras"] = f"Live ({len(cameras)} vägkameror)"
 
     total_cond = sum(cond_counts.values())
     if total_cond > 0:
