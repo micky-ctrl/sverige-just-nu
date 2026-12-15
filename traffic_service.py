@@ -362,6 +362,8 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
     if cameras:
         traffic_state["cameras"] = cameras[:20]
         traffic_state["sources"]["cameras"] = f"Live ({len(cameras)} vägkameror)"
+    elif not cam_err:
+        traffic_state["sources"]["cameras"] = "0 kameror med PhotoUrl i svaret"
 
     total_cond = sum(cond_counts.values())
     if total_cond > 0:
@@ -388,17 +390,21 @@ async def traffic_background_poller() -> None:
     async with httpx.AsyncClient(headers={"User-Agent": "SverigeJustNu-TrafficMonitor/1.0"}) as client:
         while True:
             try:
-                pol_ok, _, tv_ok = await asyncio.gather(
+                results = await asyncio.gather(
                     fetch_polisen_traffic(client),
                     fetch_smhi_traffic_warnings(client),
                     fetch_trafikverket_data(client),
                     return_exceptions=True,
                 )
-                if tv_ok is True or pol_ok is True:
+                pol_ok, _, tv_res = results
+                if isinstance(tv_res, Exception):
+                    traffic_state["sources"]["trafikverket"] = f"Undantag: {type(tv_res).__name__}: {tv_res}"
+                if tv_res is True or pol_ok is True:
                     traffic_state["status"] = "live"
                 traffic_state["trafikverket_configured"] = bool(TRAFIKVERKET_API_KEY)
                 traffic_state["updated_at_utc"] = datetime.now(timezone.utc).isoformat()
             except Exception as exc:
+                traffic_state["sources"]["trafikverket"] = f"Loop-fel: {exc}"
                 logger.error("Oväntat fel i traffic_background_poller: %s", exc)
 
             await asyncio.sleep(120)
