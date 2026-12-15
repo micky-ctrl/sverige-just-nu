@@ -983,6 +983,29 @@ async def fetch_entsoe_crossborder(client: httpx.AsyncClient) -> None:
     if found_any:
         grid_state["interconnectors_mw"] = {k: round(v, 1) for k, v in country_flows.items()}
         logger.info("ENTSO-E utlandsflöden uppdaterade: %s", grid_state["interconnectors_mw"])
+
+
+def _parse_wkt_point(wkt: str | None) -> tuple[float, float] | None:
+    """Extraherar (lat, lon) ur Trafikverkets WKT-sträng 'POINT (lon lat)'."""
+    if not wkt:
+        return None
+    match = re.search(r"POINT\s*\(\s*([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s*\)", wkt)
+    if not match:
+        return None
+    lon = float(match.group(1))
+    lat = float(match.group(2))
+    return round(lat, 5), round(lon, 5)
+
+
+async def fetch_polisen_traffic(client: httpx.AsyncClient) -> bool:
+    """Hämtar färska trafikhändelser och avspärrningar från Polisen.se (ingen nyckel krävs)."""
+    try:
+        resp = await client.get(POLISEN_EVENTS_URL, timeout=12.0)
+        if resp.status_code != 200:
+            return False
+
+        events = resp.json()
+        if not isinstance(events, list):
             return False
 
         parsed_events: list[dict[str, Any]] = []
