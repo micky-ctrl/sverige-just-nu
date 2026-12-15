@@ -162,10 +162,33 @@ grid_state: dict[str, Any] = {
     "sources": {
         "svk_controlroom": "Svenska kraftnät Kontrollrummet (Öppet API)",
         "svk_status": "Väntar på svar",
+        "entsoe_status": "Väntar på ENTSO-E",
         "fingrid": "Fingrid Open Data (Frekvens i nordiska synkronområdet)",
         "prices": "Elprisetjustnu.se (Nord Pool spotpris)",
         "weather": "SMHI Öppna Data (Observationer & Vädervarningar)",
     },
+}
+
+# ENTSO-E PSR-koder (Production Type) mappade till våra standardiserade kraftslag
+ENTSOE_PSR_MAP = {
+    "B01": "thermal",  # Biomass
+    "B02": "thermal",  # Fossil Brown coal/Lignite
+    "B03": "thermal",  # Fossil Coal-derived gas
+    "B04": "thermal",  # Fossil Gas
+    "B05": "thermal",  # Fossil Hard coal
+    "B06": "thermal",  # Fossil Oil
+    "B09": "thermal",  # Geothermal
+    "B10": "hydro",    # Hydro Pumped Storage
+    "B11": "hydro",    # Hydro Run-of-river and poundage
+    "B12": "hydro",    # Hydro Water Reservoir
+    "B13": "other",    # Marine
+    "B14": "nuclear",  # Nuclear
+    "B15": "other",    # Other renewable
+    "B16": "solar",    # Solar
+    "B17": "thermal",  # Waste
+    "B18": "wind",     # Wind Offshore
+    "B19": "wind",     # Wind Onshore
+    "B20": "other",    # Other
 }
 
 # Delat minnesläge för vägnätet & trafiken som serveras via /api/traffic
@@ -253,8 +276,16 @@ def _extract_latest_point(series: list[dict[str, Any]]) -> tuple[float, str | No
 
 
 async def fetch_svk_controlroom(client: httpx.AsyncClient) -> bool:
-    """Hämtar realtidsproduktion per kraftslag, förbrukning och SE1-SE4 från SvK Kontrollrummet."""
+    """Hämtar realtidsproduktion per kraftslag, förbrukning och SE1-SE4 från ENTSO-E eller SvK."""
     now_se = datetime.now(ZoneInfo("Europe/Stockholm"))
+
+    # 1. Primär skarp källa: ENTSO-E Transparency API (A75 Produktion per kraftslag + A65 Last för SE1-SE4)
+    if ENTSOE_API_KEY:
+        entsoe_ok = await fetch_entsoe_generation_and_load(client, now_se)
+        if entsoe_ok:
+            return True
+
+    # 2. Sekundär källa: Svenska kraftnät Kontrollrummet
     start_str = (now_se - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S")
     end_str = (now_se + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%S")
     url = SVK_CONTROL_ROOM_URL.format(start=start_str, end=end_str)
@@ -374,6 +405,137 @@ async def fetch_svk_controlroom(client: httpx.AsyncClient) -> bool:
         grid_state["sources"]["svk_status"] = f"SvK-fel: {exc}"
         logger.error("Fel vid hämtning från SvK Kontrollrummet: %s", exc)
         return _apply_realtime_grid_fallback(now_se)
+
+
+async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: datetime) -> bool:
+    """
+    Hämtar verklig produktion per kraftslag (DocumentType A75) och verklig förbrukning (A65)
+    för samtliga fyra svenska elområden (SE1–SE4) från ENTSO-E Transparency API.
+    """
+    now_utc = datetime.now(timezone.utc)
+    start_str = (now_utc - timedelta(hours=3)).strftime("%Y%m%d%H00")
+    end_str = (now_utc + timedelta(hours=1)).strftime("%Y%m%d%H00")
+
+    prod_totals = {"hydro": 0.0, "nuclear": 0.0, "wind": 0.0, "thermal": 0.0, "solar": 0.0, "other": 0.0}
+    areas_data: dict[str, dict[str, float]] = {
+        z: {
+            "production_mw": 0.0,
+            "consumption_mw": 0.0,
+            "balance_mw": 0.0,
+            "price_ore_kwh": grid_state["areas"][z]["price_ore_kwh"],
+            "outages_households": grid_state["areas"][z]["outages_households"],
+        }
+        for z in ("SE1", "SE2", "SE3", "SE4")
+    }
+
+    async def _fetch_zone_data(zone: str, eic: str) -> tuple[str, dict[str, float], float]:
+        z_prod = {"hydro": 0.0, "nuclear": 0.0, "wind": 0.0, "thermal": 0.0, "solar": 0.0, "other": 0.0}
+        z_load = 0.0
+
+        # A75: Actual Generation per Type
+        try:
+            r_gen = await client.get(
+                ENTSOE_API_URL,
+                params={
+                    "securityToken": ENTSOE_API_KEY,
+                    "documentType": "A75",
+                    "processType": "A16",
+                    "in_Domain": eic,
+                    "periodStart": start_str,
+                    "periodEnd": end_str,
+                },
+                timeout=12.0,
+            )
+            if r_gen.status_code == 200 and "<TimeSeries>" in r_gen.text:
+                root = ET.fromstring(r_gen.text)
+                for ts in root.iter():
+                    if not ts.tag.endswith("TimeSeries"):
+                        continue
+                    # Hoppa över ren förbruknings-serie i pumpkraft (outBiddingZone_Domain)
+                    has_out_domain = any(el.tag.endswith("outBiddingZone_Domain.mRID") for el in ts.iter())
+                    has_in_domain = any(el.tag.endswith("inBiddingZone_Domain.mRID") for el in ts.iter())
+                    if has_out_domain and not has_in_domain:
+                        continue
+                    psr_type = ""
+                    for el in ts.iter():
+                        if el.tag.endswith("psrType") and el.text:
+                            psr_type = el.text.strip()
+                            break
+                    quantities = [float(el.text) for el in ts.iter() if el.tag.endswith("quantity") and el.text]
+                    if quantities:
+                        cat = ENTSOE_PSR_MAP.get(psr_type, "other")
+                        z_prod[cat] += max(0.0, quantities[-1])
+        except Exception as exc:
+            logger.warning("ENTSO-E A75 fel för %s: %s", zone, exc)
+
+        # A65: Actual Total Load
+        try:
+            r_load = await client.get(
+                ENTSOE_API_URL,
+                params={
+                    "securityToken": ENTSOE_API_KEY,
+                    "documentType": "A65",
+                    "processType": "A16",
+                    "outBiddingZone_Domain": eic,
+                    "periodStart": start_str,
+                    "periodEnd": end_str,
+                },
+                timeout=12.0,
+            )
+            if r_load.status_code == 200 and "<TimeSeries>" in r_load.text:
+                root = ET.fromstring(r_load.text)
+                quantities = [float(el.text) for el in root.iter() if el.tag.endswith("quantity") and el.text]
+                if quantities:
+                    z_load = max(0.0, quantities[-1])
+        except Exception as exc:
+            logger.warning("ENTSO-E A65 fel för %s: %s", zone, exc)
+
+        return zone, z_prod, z_load
+
+    results = await asyncio.gather(*[_fetch_zone_data(z, eic) for z, eic in EIC_ZONES.items()])
+    for zone, z_prod, z_load in results:
+        for k, v in z_prod.items():
+            prod_totals[k] += v
+        z_prod_sum = sum(z_prod.values())
+        areas_data[zone]["production_mw"] = round(z_prod_sum, 1)
+        areas_data[zone]["consumption_mw"] = round(z_load, 1)
+        areas_data[zone]["balance_mw"] = round(z_prod_sum - z_load, 1)
+
+    total_prod = sum(prod_totals.values())
+    total_cons = sum(a["consumption_mw"] for a in areas_data.values())
+
+    if total_prod > 1000.0:
+        grid_state["production_mw"] = {
+            **{k: round(v, 1) for k, v in prod_totals.items()},
+            "total": round(total_prod, 1),
+        }
+        if total_cons > 1000.0:
+            grid_state["consumption_mw"]["total"] = round(total_cons, 1)
+        grid_state["net_export_mw"] = round(total_prod - grid_state["consumption_mw"]["total"], 1)
+        grid_state["areas"] = areas_data
+        grid_state["svk_timestamp"] = now_se.strftime("%Y-%m-%d %H:%M") + " (ENTSO-E)"
+        grid_state["sources"]["svk_status"] = "Live (ENTSO-E Transparency SE1–SE4)"
+        grid_state["sources"]["entsoe_status"] = "Live (A75 + A65 + A11)"
+
+        co2_grams = (
+            prod_totals["hydro"] * 4.0
+            + prod_totals["nuclear"] * 6.0
+            + prod_totals["wind"] * 11.0
+            + prod_totals["solar"] * 40.0
+            + prod_totals["thermal"] * 280.0
+            + prod_totals["other"] * 120.0
+        )
+        grid_state["carbon_intensity_gco2_kwh"] = round(co2_grams / total_prod, 1)
+        logger.info(
+            "ENTSO-E SE1-SE4 uppdaterad: Prod=%.0f MW, Förbr=%.0f MW, Netto=%+.0f MW",
+            total_prod,
+            grid_state["consumption_mw"]["total"],
+            grid_state["net_export_mw"],
+        )
+        return True
+
+    grid_state["sources"]["entsoe_status"] = "ENTSO-E svarade utan produktionsdata"
+    return False
 
 
 def _apply_realtime_grid_fallback(now_se: datetime) -> bool:
@@ -779,7 +941,7 @@ async def fetch_entsoe_crossborder(client: httpx.AsyncClient) -> None:
                         if r.status_code != 200 or "<Quantity>" not in r.text:
                             continue
                         root = ET.fromstring(r.text)
-                        quantities = [float(el.text) for el in root.iter() if el.tag.endswith("Quantity") and el.text]
+                        quantities = [float(el.text) for el in root.iter() if el.tag.endswith("quantity") and el.text]
                         if quantities:
                             country_flows[country] += direction * quantities[-1]
                             found_any = True
@@ -1122,6 +1284,7 @@ async def health_check():
         "ok": True,
         "status": grid_state["status"],
         "svk_source_status": grid_state["sources"].get("svk_status"),
+        "entsoe_source_status": grid_state["sources"].get("entsoe_status"),
         "production_total_mw": grid_state["production_mw"].get("total"),
         "fingrid_key_configured": bool(FINGRID_API_KEY),
         "entsoe_key_configured": bool(ENTSOE_API_KEY),
