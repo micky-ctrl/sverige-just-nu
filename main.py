@@ -922,7 +922,7 @@ async def fetch_power_outages(client: httpx.AsyncClient) -> None:
 
 
 async def fetch_entsoe_crossborder(client: httpx.AsyncClient) -> None:
-    """Hämtar gränsöverskridande elflöden (MW) mot grannländerna om ENTSOE_API_KEY är satt."""
+    """Hämtar verkliga gränsöverskridande elflöden (MW, DocumentType A11) mot grannländerna."""
     if not ENTSOE_API_KEY:
         return
 
@@ -930,59 +930,59 @@ async def fetch_entsoe_crossborder(client: httpx.AsyncClient) -> None:
     start_str = (now_utc - timedelta(hours=8)).strftime("%Y%m%d%H00")
     end_str = (now_utc + timedelta(hours=1)).strftime("%Y%m%d%H00")
 
+    # Faktiska fysiska gränsförbindelser mellan Sverige och grannländerna
+    physical_links: list[tuple[str, str, str]] = [
+        ("NO", EIC_ZONES["SE1"], "10YNO-4--------9"),  # SE1 <-> NO4
+        ("NO", EIC_ZONES["SE2"], "10YNO-3--------J"),  # SE2 <-> NO3
+        ("NO", EIC_ZONES["SE2"], "10YNO-4--------9"),  # SE2 <-> NO4
+        ("NO", EIC_ZONES["SE3"], "10YNO-1--------2"),  # SE3 <-> NO1
+        ("FI", EIC_ZONES["SE1"], "10YFI-1--------U"),  # SE1 <-> FI
+        ("FI", EIC_ZONES["SE3"], "10YFI-1--------U"),  # SE3 <-> FI (Fenno-Skan)
+        ("DK", EIC_ZONES["SE3"], "10YDK-1--------W"),  # SE3 <-> DK1 (Konti-Skan)
+        ("DK", EIC_ZONES["SE4"], "10YDK-2--------M"),  # SE4 <-> DK2 (Öresund)
+        ("DE", EIC_ZONES["SE4"], "10Y1001A1001A82H"),  # SE4 <-> DE (Baltic Cable)
+        ("PL", EIC_ZONES["SE4"], "10YPL-AREA-----S"),  # SE4 <-> PL (SwePol)
+        ("LT", EIC_ZONES["SE4"], "10YLT-1001A0008Q"),  # SE4 <-> LT (NordBalt)
+    ]
+
+    async def _fetch_dir(country: str, direction: float, in_dom: str, out_dom: str) -> tuple[str, float, bool]:
+        params = {
+            "securityToken": ENTSOE_API_KEY,
+            "documentType": "A11",
+            "in_Domain": in_dom,
+            "out_Domain": out_dom,
+            "periodStart": start_str,
+            "periodEnd": end_str,
+        }
+        try:
+            r = await client.get(ENTSOE_API_URL, params=params, timeout=10.0)
+            if r.status_code != 200 or "<quantity>" not in r.text.lower():
+                return country, 0.0, False
+            root = ET.fromstring(r.text)
+            quantities = [float(el.text) for el in root.iter() if el.tag.endswith("quantity") and el.text]
+            if quantities:
+                return country, direction * quantities[-1], True
+        except Exception:
+            pass
+        return country, 0.0, False
+
+    tasks = []
+    for country, se_eic, n_eic in physical_links:
+        tasks.append(_fetch_dir(country, 1.0, n_eic, se_eic))   # Export SE -> Grannland
+        tasks.append(_fetch_dir(country, -1.0, se_eic, n_eic))  # Import Grannland -> SE
+
+    results = await asyncio.gather(*tasks)
     country_flows: dict[str, float] = {k: 0.0 for k in EIC_NEIGHBORS}
     found_any = False
 
-    for country, neighbor_eics in EIC_NEIGHBORS.items():
-        for se_eic in EIC_ZONES.values():
-            for n_eic in neighbor_eics:
-                # Export (SE -> grannland) och Import (grannland -> SE)
-                for direction, in_dom, out_dom in ((1.0, n_eic, se_eic), (-1.0, se_eic, n_eic)):
-                    params = {
-                        "securityToken": ENTSOE_API_KEY,
-                        "documentType": "A11",
-                        "in_Domain": in_dom,
-                        "out_Domain": out_dom,
-                        "periodStart": start_str,
-                        "periodEnd": end_str,
-                    }
-                    try:
-                        r = await client.get(ENTSOE_API_URL, params=params, timeout=8.0)
-                        if r.status_code != 200 or "<Quantity>" not in r.text:
-                            continue
-                        root = ET.fromstring(r.text)
-                        quantities = [float(el.text) for el in root.iter() if el.tag.endswith("quantity") and el.text]
-                        if quantities:
-                            country_flows[country] += direction * quantities[-1]
-                            found_any = True
-                    except Exception:
-                        continue
+    for country, mw_delta, ok in results:
+        if ok:
+            country_flows[country] += mw_delta
+            found_any = True
 
     if found_any:
         grid_state["interconnectors_mw"] = {k: round(v, 1) for k, v in country_flows.items()}
-
-
-def _parse_wkt_point(wkt: str | None) -> tuple[float, float] | None:
-    """Extraherar (lat, lon) ur Trafikverkets WKT-sträng 'POINT (lon lat)'."""
-    if not wkt:
-        return None
-    match = re.search(r"POINT\s*\(\s*([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s*\)", wkt)
-    if not match:
-        return None
-    lon = float(match.group(1))
-    lat = float(match.group(2))
-    return round(lat, 5), round(lon, 5)
-
-
-async def fetch_polisen_traffic(client: httpx.AsyncClient) -> bool:
-    """Hämtar färska trafikhändelser och avspärrningar från Polisen.se (ingen nyckel krävs)."""
-    try:
-        resp = await client.get(POLISEN_EVENTS_URL, timeout=12.0)
-        if resp.status_code != 200:
-            return False
-
-        events = resp.json()
-        if not isinstance(events, list):
+        logger.info("ENTSO-E utlandsflöden uppdaterade: %s", grid_state["interconnectors_mw"])
             return False
 
         parsed_events: list[dict[str, Any]] = []
