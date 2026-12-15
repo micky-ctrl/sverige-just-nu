@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="sv" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SVERIGE JUST NU — Vägnätet i realtid</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-base: #06090f;
+      --bg-panel: rgba(13, 19, 31, 0.88);
+      --border-subtle: rgba(56, 189, 248, 0.16);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(circle at 50% 35%, rgba(14, 116, 144, 0.14), transparent 60%),
+        linear-gradient(rgba(30, 41, 59, 0.25) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(30, 41, 59, 0.25) 1px, transparent 1px);
+      background-size: 100% 100%, 36px 36px, 36px 36px;
+      color: #f1f5f9;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .glass-panel {
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7), inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+    }
+
+    @keyframes livePulse {
+      0%, 100% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75); }
+      50% { transform: scale(1.15); opacity: 0.85; box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+    }
+
+    @keyframes simPulse {
+      0%, 100% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.65); }
+      50% { transform: scale(1.12); opacity: 0.85; box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+    }
+
+    .live-dot { animation: livePulse 1.8s infinite ease-in-out; }
+    .sim-dot { animation: simPulse 2.2s infinite ease-in-out; }
+
+    @keyframes tickerScroll {
+      0% { transform: translateX(0%); }
+      100% { transform: translateX(-50%); }
+    }
+
+    .ticker-track {
+      display: flex;
+      width: max-content;
+      animation: tickerScroll 45s linear infinite;
+    }
+    .ticker-track:hover { animation-play-state: paused; }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- TOPPLIST / HEADER -->
+  <header class="glass-panel border-x-0 border-t-0 shrink-0 sticky top-0 z-30 px-3 py-1.5 lg:px-5">
+    <div class="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-2">
+
+      <!-- Vänster: Statusbadge & Titel -->
+      <div class="flex items-center gap-3">
+        <button
+          id="mode-toggle-header"
+          onclick="toggleDataMode()"
+          title="Växla mellan skarp API-data (/api/traffic) och simulatorläge"
+          class="flex items-center gap-2 bg-amber-500/15 border border-amber-500/45 hover:border-amber-400 px-2.5 py-1 rounded-full transition-all cursor-pointer"
+        >
+          <span id="mode-dot" class="w-2 h-2 rounded-full bg-amber-400 sim-dot inline-block"></span>
+          <span id="mode-badge-text" class="text-[11px] font-extrabold tracking-wider text-amber-300 uppercase">SIMULATORLÄGE</span>
+          <span class="text-[10px] px-1.5 py-0.2 rounded bg-slate-950/70 text-slate-300 border border-slate-700/80 font-mono-tech">Växla</span>
+        </button>
+
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base lg:text-lg font-extrabold tracking-tight text-white leading-none">
+              SVERIGE JUST NU
+            </h1>
+            <span class="hidden sm:inline-block text-slate-500 font-light">|</span>
+            <span class="hidden sm:inline-block text-xs font-medium text-cyan-400 tracking-wide">
+              Vägnätet &amp; trafiken i realtid
+            </span>
+          </div>
+          <p id="header-subline" class="text-[10px] text-slate-400 hidden xl:block leading-tight mt-0.5">
+            Trafikverket • Polisen.se • Vägväder (VViS) • Europavägar &amp; vägkameror
+          </p>
+        </div>
+      </div>
+
+      <!-- Mitten: Trafik-KPI:er -->
+      <div class="flex flex-wrap items-center gap-1.5 lg:gap-2.5">
+        <div class="bg-rose-950/45 border border-rose-500/40 px-2.5 py-1 rounded-lg">
+          <div class="text-[9px] uppercase tracking-wider text-rose-300/80 font-semibold leading-none mb-0.5">Olyckor &amp; Hinder</div>
+          <div class="font-mono-tech text-xs sm:text-sm font-bold text-rose-400 leading-tight" id="hdr-accidents">4 aktiva</div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-800 px-2.5 py-1 rounded-lg">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none mb-0.5">Vägarbeten</div>
+          <div class="font-mono-tech text-xs sm:text-sm font-bold text-amber-300 leading-tight" id="hdr-roadworks">18 st</div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-800 px-2.5 py-1 rounded-lg">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none mb-0.5">Halt väglag</div>
+          <div class="font-mono-tech text-xs sm:text-sm font-bold text-purple-300 leading-tight" id="hdr-slippery">12 sträckor</div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-800 px-2.5 py-1 rounded-lg">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none mb-0.5">Kallaste vägbana</div>
+          <div class="font-mono-tech text-xs sm:text-sm font-bold text-cyan-300 leading-tight" id="hdr-coldest">-10,4 °C (E4)</div>
+        </div>
+
+        <div class="bg-slate-900/80 border border-slate-800 px-2.5 py-1 rounded-lg">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none mb-0.5">Polisens trafik</div>
+          <div class="font-mono-tech text-xs sm:text-sm font-bold text-sky-300 leading-tight" id="hdr-police">6 händelser</div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-emerald-500/40 px-3 py-1 rounded-lg">
+          <div class="text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none mb-0.5">Snitthastighet</div>
+          <div class="font-mono-tech text-sm sm:text-base font-extrabold text-emerald-400 leading-none" id="hdr-speed">84 km/h</div>
+        </div>
+      </div>
+
+      <!-- Höger: Svensk realtidsklocka -->
+      <div class="flex items-center gap-2.5">
+        <div class="text-right leading-tight">
+          <div class="font-mono-tech text-xs lg:text-sm font-bold text-white" id="swedish-clock">--:--:--</div>
+          <div class="text-[9px] text-slate-400 uppercase tracking-wider" id="swedish-date">SVENSK TID</div>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- 3-KOLUMNS KONTROLLRUMSLAYOUT -->
+  <main class="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden max-w-[1920px] w-full mx-auto p-2 lg:p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+
+    <!-- VÄNSTERKOLUMN (3 kolumner): Väglag, Trafikflödespuls & Största störningar -->
+    <section class="lg:col-span-3 min-h-0 overflow-hidden flex flex-col gap-2 order-2 lg:order-1">
+
+      <!-- Panel 1: Väglagsstatus i Sverige -->
+      <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-1.5 shrink-0">
+        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1">
+          <div>
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Väglag i Sverige</h2>
+            <p class="text-[10px] text-slate-400 leading-tight">Andel av det statliga vägnätet</p>
+          </div>
+          <span class="font-mono-tech text-[10px] font-bold text-emerald-300 bg-emerald-500/15 px-1.5 py-0.5 rounded" id="road-dry-badge">54 % bart</span>
+        </div>
+
+        <div id="road-condition-bars" class="flex flex-col gap-1.5">
+          <!-- Fylls av JS -->
+        </div>
+      </div>
+
+      <!-- Panel 2: Trafikpuls & Medelhastighet -->
+      <div class="glass-panel rounded-xl p-2 flex flex-col gap-1 shrink-0">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Trafikflöde &amp; Framkomlighet</h2>
+            <p class="text-[9px] text-slate-400 leading-tight">Snitthastighet Europavägar (km/h)</p>
+          </div>
+          <div class="text-right leading-tight">
+            <div id="panel-speed-val" class="font-mono-tech text-xs font-extrabold text-emerald-400">84 km/h</div>
+            <div id="panel-congestion-lbl" class="font-mono-tech text-[9px] text-slate-400">Normal framkomlighet</div>
+          </div>
+        </div>
+
+        <div class="relative w-full h-16 bg-slate-950/90 rounded-lg border border-slate-800 overflow-hidden">
+          <canvas id="traffic-pulse-canvas" class="w-full h-full block"></canvas>
+        </div>
+      </div>
+
+      <!-- Panel 3: Akuta olyckor & störningar (Trafikverket) -->
+      <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
+        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1 shrink-0">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Akuta trafikstörningar</h2>
+          <span class="text-[9px] font-mono-tech text-rose-300 bg-rose-500/15 px-1.5 py-0.5 rounded">Trafikverket</span>
+        </div>
+
+        <div id="incidents-list" class="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
+          <!-- Fylls av JS -->
+        </div>
+      </div>
+
+    </section>
+
+    <!-- MITTENKOLUMN (6 kolumner): Interaktiv Vägkarta -->
+    <section class="lg:col-span-6 min-h-0 overflow-hidden flex flex-col order-1 lg:order-2">
+      <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-0 flex flex-col relative overflow-hidden">
+
+        <div class="flex flex-wrap items-center justify-between gap-2 z-10 mb-1.5 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-200">Sveriges Vägnät</span>
+            <span class="text-[10px] text-slate-400 hidden sm:inline">• Europavägar, händelser &amp; vägkameror</span>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button onclick="applyTrafficScenario('normal')" id="tscen-normal" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 cursor-pointer">Normal</button>
+            <button onclick="applyTrafficScenario('rush')" id="tscen-rush" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-slate-800/90 border border-slate-700 text-slate-300 hover:border-slate-500 cursor-pointer">Rusning</button>
+            <button onclick="applyTrafficScenario('blizzard')" id="tscen-blizzard" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-slate-800/90 border border-slate-700 text-slate-300 hover:border-slate-500 cursor-pointer">Snöoväder</button>
+          </div>
+        </div>
+
+        <div id="map-container" class="relative flex-1 h-[400px] lg:h-auto min-h-[280px] w-full rounded-xl bg-[#050811]/90 border border-slate-800/80 overflow-hidden select-none">
+          <canvas id="road-map-canvas" class="absolute inset-0 w-full h-full block cursor-crosshair"></canvas>
+
+          <!-- Teckenförklaring -->
+          <div class="absolute top-2 left-2 bg-slate-950/85 backdrop-blur-md border border-slate-800/90 rounded-lg p-2 text-[10px] pointer-events-none space-y-1 z-10">
+            <div class="font-bold uppercase tracking-wider text-slate-400 text-[9px] mb-0.5">Väglag &amp; Händelser</div>
+            <div class="flex items-center gap-1.5"><span class="w-3 h-1 rounded bg-emerald-400 inline-block"></span><span class="text-slate-300">Torr / bar vägbana</span></div>
+            <div class="flex items-center gap-1.5"><span class="w-3 h-1 rounded bg-sky-400 inline-block"></span><span class="text-slate-300">Våt vägbana</span></div>
+            <div class="flex items-center gap-1.5"><span class="w-3 h-1 rounded bg-amber-400 inline-block"></span><span class="text-slate-300">Risk för halka</span></div>
+            <div class="flex items-center gap-1.5"><span class="w-3 h-1 rounded bg-purple-400 inline-block"></span><span class="text-slate-300">Snö / is på vägbana</span></div>
+            <div class="flex items-center gap-1.5 pt-0.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span><span class="text-slate-300">Trafikolycka / Avspärrning</span></div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span><span class="text-slate-300">Vägarbete / Kö</span></div>
+            <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-300 inline-block"></span><span class="text-slate-300">Vägkamerapunkt</span></div>
+          </div>
+
+          <!-- Informationsruta nere till höger -->
+          <div id="map-inspector" class="absolute bottom-2 right-2 w-60 sm:w-68 bg-slate-950/90 backdrop-blur-md border border-cyan-500/30 rounded-lg p-2 text-xs shadow-2xl z-10">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-1 mb-1">
+              <span id="insp-title" class="font-bold text-cyan-300 text-[11px] truncate pr-1">Vägnätet — Översikt</span>
+              <span id="insp-tag" class="text-[9px] font-mono-tech px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300 shrink-0">E4 / E6 / E20</span>
+            </div>
+            <p id="insp-desc" class="text-[10px] text-slate-300 leading-snug mb-1.5">
+              Klicka på en händelse, vägkamerapunkt eller väg på kartan för att se detaljerad status.
+            </p>
+            <div class="grid grid-cols-2 gap-1 font-mono-tech text-[10px]">
+              <div class="bg-slate-900/90 p-1 rounded border border-slate-800">
+                <span id="insp-m1-lbl" class="text-slate-400 block text-[8px]">AKTIVA OLYCKOR</span>
+                <span class="text-rose-400 font-bold" id="insp-m1">4 st</span>
+              </div>
+              <div class="bg-slate-900/90 p-1 rounded border border-slate-800">
+                <span id="insp-m2-lbl" class="text-slate-400 block text-[8px]">HALKA / SNÖ</span>
+                <span class="text-amber-300 font-bold" id="insp-m2">12 sträckor</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- HÖGERKOLUMN (3 kolumner): Live Vägkameror, Vägväder (VViS) & Polisen -->
+    <section class="lg:col-span-3 min-h-0 overflow-hidden flex flex-col gap-2 order-3">
+
+      <!-- Panel 1: Auto-roterande Vägkameror -->
+      <div class="glass-panel rounded-xl p-2.5 flex flex-col gap-1.5 shrink-0">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-cyan-400 live-dot"></span>
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Vägkameror • Auto-vy</h2>
+          </div>
+          <div class="flex items-center gap-1">
+            <button onclick="prevCamera()" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 cursor-pointer">◀</button>
+            <span id="cam-counter" class="text-[9px] font-mono-tech text-slate-400">1/5</span>
+            <button onclick="nextCamera()" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300 cursor-pointer">▶</button>
+          </div>
+        </div>
+
+        <div class="relative w-full h-36 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden">
+          <img id="cam-image" src="" alt="Vägkamerabild" class="w-full h-full object-cover hidden" />
+          <canvas id="cam-sim-canvas" class="w-full h-full block"></canvas>
+
+          <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/95 via-slate-950/70 to-transparent p-2 flex items-end justify-between">
+            <div>
+              <div class="text-[11px] font-bold text-white leading-tight" id="cam-title">E4 Essingeleden • Stockholm</div>
+              <div class="text-[9px] text-slate-300 leading-tight" id="cam-desc">Tät trafik södergående • Våtbana +0,3°C</div>
+            </div>
+            <span class="font-mono-tech text-[9px] px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-200" id="cam-time">LIVE</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 2: Vägväderstationer (VViS) -->
+      <div class="glass-panel rounded-xl p-2 flex flex-col gap-1 shrink-0">
+        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Vägväder (VViS)</h2>
+          <span class="text-[9px] font-mono-tech text-cyan-300">Luft / Vägbana</span>
+        </div>
+        <div id="vvis-grid" class="grid grid-cols-2 gap-1">
+          <!-- Fylls av JS -->
+        </div>
+      </div>
+
+      <!-- Panel 3: Polisen • Senaste trafikhändelser -->
+      <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
+        <div class="flex items-center justify-between border-b border-slate-800/90 pb-1 shrink-0">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Polisen • Trafikhändelser</h2>
+          <span class="text-[9px] font-mono-tech text-sky-300 bg-sky-500/15 px-1.5 py-0.5 rounded">polisen.se</span>
+        </div>
+        <div id="police-list" class="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
+          <!-- Fylls av JS -->
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- RULLANDE TRAFIKVARNINGAR (TICKER) -->
+  <footer class="bg-slate-950/90 border-t border-cyan-500/20 shrink-0 py-1 px-3 lg:px-5 overflow-hidden">
+    <div class="max-w-[1920px] mx-auto flex items-center gap-2.5">
+      <div class="shrink-0 flex items-center gap-1.5 bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 rounded text-[9px] font-bold text-amber-300 uppercase tracking-wider">
+        <span>Trafikläget</span>
+      </div>
+      <div class="overflow-hidden relative flex-1">
+        <div class="ticker-track text-[11px] text-slate-300 font-mono-tech gap-10" id="ticker-content">
+          <!-- Fylls dynamiskt av JS -->
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. TILLSTÅND & SIMULERINGS-/REALTIMEDATA
+    // =========================================================================
+    const state = {
+      isLiveActive: false,
+      preferredMode: 'auto',
+      scenario: 'normal',
+      timeTick: 0,
+      camIndex: 0,
+      selectedEntity: null,
+      hoveredEntity: null,
+      speedHistory: Array.from({ length: 90 }, (_, i) => 84 + Math.sin(i * 0.2) * 3),
+      summary: {
+        active_accidents: 4,
+        roadworks: 18,
+        slippery_sections: 12,
+        police_traffic_events: 6,
+        coldest_road_c: -10.4,
+        coldest_station: 'E4 Töre',
+        avg_speed_kmh: 84
+      },
+      roadShare: { dry: 54, wet: 26, slippery: 13, snow_ice: 7 },
+      corridors: {
+        E4_N: { condition: 'slippery', speed_kmh: 81 },
+        E4_S: { condition: 'wet', speed_kmh: 87 },
+        E6: { condition: 'wet', speed_kmh: 85 },
+        E18: { condition: 'dry', speed_kmh: 86 },
+        E20: { condition: 'dry', speed_kmh: 84 },
+        E22: { condition: 'dry', speed_kmh: 89 },
+        RV40: { condition: 'slippery', speed_kmh: 76 }
+      },
+      incidents: [
+        { id: 'inc-1', category: 'accident', type: 'Trafikolycka', road: 'E4', location: 'Trafikplats Järva Krog, norrgående', message: 'Två personbilar i kollision. Höger körfält blockerat, långa köer.', severity: 4, lat: 59.38, lon: 18.01 },
+        { id: 'inc-2', category: 'closure', type: 'Halkvarning / Avstängt', road: 'E10', location: 'Riksgränsen – Abisko', message: 'Hård vind och drivsnö på fjällsträckan. Kolonnkörning kan införas.', severity: 4, lat: 68.42, lon: 18.13 },
+        { id: 'inc-3', category: 'accident', type: 'Trafikolycka', road: 'E6', location: 'Mölndal – Kållered, södergående', message: 'Bärgningsarbete pågår efter avåkning. Begränsad framkomlighet.', severity: 3, lat: 57.62, lon: 12.04 },
+        { id: 'inc-4', category: 'roadwork', type: 'Vägarbete', road: 'E20', location: 'Skara – Götene', message: 'Breddning till mötesfri landsväg. Sänkt hastighet till 50 km/h.', severity: 2, lat: 58.45, lon: 13.52 },
+        { id: 'inc-5', category: 'roadwork', type: 'Vägarbete', road: 'Rv 40', location: 'Borås – Ulricehamn', message: 'Räckesarbete och väglagsvarning för underkylt regn.', severity: 3, lat: 57.76, lon: 13.18 }
+      ],
+      policeEvents: [
+        { id: 'pol-1', type: 'Trafikolycka', location: 'Stockholm, E4 Solna', summary: 'Flerbilskrock i rusningstrafiken, polis och ambulans på plats.', time: '08:42' },
+        { id: 'pol-2', type: 'Trafikhinder', location: 'Göteborg, Lundbytunneln', summary: 'Havererad lastbil i västgående rör, ett körfält avstängt.', time: '08:31' },
+        { id: 'pol-3', type: 'Trafikolycka, vilt', location: 'Sundsvall, E14 Stöde', summary: 'Kollision med älg, eftersöksjägare kallad till platsen.', time: '08:15' },
+        { id: 'pol-4', type: 'Trafikkontroll', location: 'Malmö, Inre Ringvägen', summary: 'Hastighets- och nykterhetskontroll under morgonrusningen.', time: '07:55' },
+        { id: 'pol-5', type: 'Trafikolycka', location: 'Jönköping, E4 Huskvarna', summary: 'Kökrock i halt väglag, inga allvarliga personskador rapporterade.', time: '07:40' }
+      ],
+      weatherStations: [
+        { id: 'vvis-1', name: 'E4 Töre / Kalix', road: 'E4', air_c: -9.2, road_c: -10.4, wind_ms: 5.4, precip: 'Snöfall' },
+        { id: 'vvis-2', name: 'E4 Höga Kusten', road: 'E4', air_c: -4.1, road_c: -5.3, wind_ms: 9.8, precip: 'Uppehåll' },
+        { id: 'vvis-3', name: 'E4 Essingeleden', road: 'E4', air_c: 1.4, road_c: 0.3, wind_ms: 4.2, precip: 'Regn' },
+        { id: 'vvis-4', name: 'E6 Tingstad Gbg', road: 'E6', air_c: 3.1, road_c: 2.2, wind_ms: 7.6, precip: 'Duggregn' },
+        { id: 'vvis-5', name: 'E20 Öresundsbron', road: 'E20', air_c: 4.0, road_c: 3.5, wind_ms: 11.2, precip: 'Uppehåll' },
+        { id: 'vvis-6', name: 'Rv 40 Ulricehamn', road: 'Rv40', air_c: -1.8, road_c: -2.9, wind_ms: 6.1, precip: 'Underkylt' }
+      ],
+      cameras: [
+        { id: 'cam-1', name: 'E4 Essingeleden • Stockholm', description: 'Tät morgontrafik • Våt vägbana (+0,3 °C)', photo_url: '', photo_time: 'SIM', lat: 59.32, lon: 18.00, scene: 'city' },
+        { id: 'cam-2', name: 'E6 Tingstad • Göteborg', description: 'Normalt flöde genom tunnelinfarten (+2,2 °C)', photo_url: '', photo_time: 'SIM', lat: 57.72, lon: 11.99, scene: 'wet' },
+        { id: 'cam-3', name: 'E20 Öresundsbron • Malmö', description: 'Frisk sidvind 11 m/s • God sikt (+3,5 °C)', photo_url: '', photo_time: 'SIM', lat: 55.57, lon: 12.85, scene: 'bridge' },
+        { id: 'cam-4', name: 'E4 Höga Kusten-bron • Kramfors', description: 'Kall vägbana (-5,3 °C) • Risk för rimfrost', photo_url: '', photo_time: 'SIM', lat: 62.80, lon: 17.94, scene: 'winter' },
+        { id: 'cam-5', name: 'E4 Töre • Norrbotten', description: 'Vinterväglag med packad snö (-10,4 °C)', photo_url: '', photo_time: 'SIM', lat: 65.91, lon: 22.65, scene: 'snow' }
+      ],
+      warnings: []
+    };
+
+    // =========================================================================
+    // 2. HÄMTA LIVE-DATA FRÅN /api/traffic
+    // =========================================================================
+    async function fetchTrafficData() {
+      try {
+        const res = await fetch('/api/traffic', { headers: { Accept: 'application/json' } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.status === 'live' && state.preferredMode !== 'simulator') {
+          state.isLiveActive = true;
+          if (data.summary) state.summary = { ...state.summary, ...data.summary };
+          if (data.road_condition_share) state.roadShare = data.road_condition_share;
+          if (Array.isArray(data.incidents) && data.incidents.length) state.incidents = data.incidents;
+          if (Array.isArray(data.police_events) && data.police_events.length) state.policeEvents = data.police_events;
+          if (Array.isArray(data.weather_stations) && data.weather_stations.length) state.weatherStations = data.weather_stations;
+          if (Array.isArray(data.cameras) && data.cameras.length) state.cameras = data.cameras;
+          if (Array.isArray(data.warnings)) state.warnings = data.warnings;
+          updateModeBadge();
+          renderDashboard();
+        }
+      } catch (_) {}
+    }
+
+    function toggleDataMode() {
+      state.preferredMode = state.isLiveActive ? 'simulator' : 'live';
+      state.isLiveActive = !state.isLiveActive;
+      updateModeBadge();
+      if (state.isLiveActive) fetchTrafficData();
+      renderDashboard();
+    }
+
+    function updateModeBadge() {
+      const btn = document.getElementById('mode-toggle-header');
+      const dot = document.getElementById('mode-dot');
+      const txt = document.getElementById('mode-badge-text');
+      if (state.isLiveActive) {
+        btn.className = 'flex items-center gap-2 bg-emerald-500/15 border border-emerald-500/50 hover:border-emerald-400 px-2.5 py-1 rounded-full transition-all cursor-pointer';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 live-dot inline-block';
+        txt.textContent = 'LIVE • TRAFIKVERKET & POLISEN';
+        txt.className = 'text-[11px] font-extrabold tracking-wider text-emerald-300 uppercase';
+      } else {
+        btn.className = 'flex items-center gap-2 bg-amber-500/15 border border-amber-500/45 hover:border-amber-400 px-2.5 py-1 rounded-full transition-all cursor-pointer';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 sim-dot inline-block';
+        txt.textContent = 'SIMULATORLÄGE';
+        txt.className = 'text-[11px] font-extrabold tracking-wider text-amber-300 uppercase';
+      }
+    }
+
+    function applyTrafficScenario(type) {
+      state.scenario = type;
+      ['normal', 'rush', 'blizzard'].forEach(id => {
+        const el = document.getElementById(`tscen-${id}`);
+        if (el) {
+          el.className = id === type
+            ? 'px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 cursor-pointer'
+            : 'px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-slate-800/90 border border-slate-700 text-slate-300 hover:border-slate-500 cursor-pointer';
+        }
+      });
+
+      if (type === 'normal') {
+        state.summary.active_accidents = 4;
+        state.summary.slippery_sections = 12;
+        state.summary.avg_speed_kmh = 84;
+        state.roadShare = { dry: 54, wet: 26, slippery: 13, snow_ice: 7 };
+      } else if (type === 'rush') {
+        state.summary.active_accidents = 11;
+        state.summary.slippery_sections = 15;
+        state.summary.avg_speed_kmh = 64;
+        state.roadShare = { dry: 46, wet: 34, slippery: 14, snow_ice: 6 };
+      } else if (type === 'blizzard') {
+        state.summary.active_accidents = 19;
+        state.summary.slippery_sections = 68;
+        state.summary.avg_speed_kmh = 52;
+        state.roadShare = { dry: 14, wet: 18, slippery: 36, snow_ice: 32 };
+      }
+      renderDashboard();
+    }
+
+    // =========================================================================
+    // 3. RENDERING AV PANELER & VÄGKAMEROR
+    // =========================================================================
+    function renderDashboard() {
+      document.getElementById('hdr-accidents').textContent = `${state.summary.active_accidents} aktiva`;
+      document.getElementById('hdr-roadworks').textContent = `${state.summary.roadworks} st`;
+      document.getElementById('hdr-slippery').textContent = `${state.summary.slippery_sections} sträckor`;
+      document.getElementById('hdr-coldest').textContent = `${Number(state.summary.coldest_road_c).toFixed(1).replace('.', ',')} °C`;
+      document.getElementById('hdr-police').textContent = `${state.summary.police_traffic_events || state.policeEvents.length} händelser`;
+      document.getElementById('hdr-speed').textContent = `${state.summary.avg_speed_kmh} km/h`;
+
+      document.getElementById('panel-speed-val').textContent = `${state.summary.avg_speed_kmh} km/h`;
+      document.getElementById('panel-congestion-lbl').textContent =
+        state.summary.avg_speed_kmh < 60 ? 'Kraftiga köer / halka' :
+        state.summary.avg_speed_kmh < 75 ? 'Tät trafik i storstäder' : 'Normal framkomlighet';
+
+      document.getElementById('road-dry-badge').textContent = `${state.roadShare.dry} % bart`;
+      const condItems = [
+        { label: 'Torr / bar vägbana', pct: state.roadShare.dry, color: 'bg-emerald-400', text: 'text-emerald-300' },
+        { label: 'Våt vägbana', pct: state.roadShare.wet, color: 'bg-sky-400', text: 'text-sky-300' },
+        { label: 'Risk för halka', pct: state.roadShare.slippery, color: 'bg-amber-400', text: 'text-amber-300' },
+        { label: 'Snö / is på vägbana', pct: state.roadShare.snow_ice, color: 'bg-purple-400', text: 'text-purple-300' }
+      ];
+      document.getElementById('road-condition-bars').innerHTML = condItems.map(c => `
+        <div>
+          <div class="flex justify-between items-baseline text-[11px] mb-0.5">
+            <span class="font-medium text-slate-200 flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full ${c.color} inline-block"></span>
+              ${c.label}
+            </span>
+            <span class="font-mono-tech font-bold ${c.text}">${c.pct} %</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800/90 rounded-full overflow-hidden">
+            <div class="${c.color} h-full rounded-full transition-all duration-500" style="width: ${c.pct}%"></div>
+          </div>
+        </div>
+      `).join('');
+
+      // Akuta trafikstörningar
+      document.getElementById('incidents-list').innerHTML = state.incidents.slice(0, 12).map(inc => {
+        const badgeCls = inc.category === 'accident'
+          ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+          : inc.category === 'closure'
+            ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+            : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+        return `
+          <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-1.5 text-[10px]">
+            <div class="flex items-center justify-between gap-1 mb-0.5">
+              <span class="font-bold text-white">${inc.road} • ${inc.location}</span>
+              <span class="font-mono-tech text-[8px] px-1.5 py-0.2 rounded border ${badgeCls} shrink-0">${inc.type}</span>
+            </div>
+            <p class="text-slate-400 leading-snug">${inc.message}</p>
+          </div>
+        `;
+      }).join('');
+
+      // VViS Vägväderstationer
+      document.getElementById('vvis-grid').innerHTML = state.weatherStations.slice(0, 6).map(st => {
+        const isIcy = st.road_c <= 0;
+        return `
+          <div class="bg-slate-900/80 border ${isIcy ? 'border-cyan-500/35' : 'border-slate-800'} rounded-md px-2 py-1">
+            <div class="text-[9px] font-bold text-slate-200 truncate">${st.name}</div>
+            <div class="flex items-center justify-between font-mono-tech text-[9px] mt-0.5">
+              <span class="text-slate-400">Luft ${st.air_c >= 0 ? '+' : ''}${st.air_c.toFixed(1)}°</span>
+              <span class="font-bold ${isIcy ? 'text-cyan-300' : 'text-amber-200'}">Väg ${st.road_c >= 0 ? '+' : ''}${st.road_c.toFixed(1)}°</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Polisen trafikhändelser
+      document.getElementById('police-list').innerHTML = state.policeEvents.slice(0, 12).map(pe => `
+        <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-1.5 text-[10px]">
+          <div class="flex items-center justify-between gap-1 mb-0.5">
+            <span class="font-bold text-sky-300">${pe.type}</span>
+            <span class="font-mono-tech text-[9px] text-slate-400">${pe.time}</span>
+          </div>
+          <div class="font-semibold text-slate-200 text-[9px]">${pe.location}</div>
+          <p class="text-slate-400 leading-snug mt-0.5">${pe.summary}</p>
+        </div>
+      `).join('');
+
+      document.getElementById('insp-m1').textContent = `${state.summary.active_accidents} st`;
+      document.getElementById('insp-m2').textContent = `${state.summary.slippery_sections} sträckor`;
+
+      updateMapInspector();
+      updateCameraCard();
+      updateTicker();
+    }
+
+    function updateMapInspector() {
+      const ent = state.hoveredEntity || state.selectedEntity;
+      const titleEl = document.getElementById('insp-title');
+      const tagEl = document.getElementById('insp-tag');
+      const descEl = document.getElementById('insp-desc');
+      const m1Lbl = document.getElementById('insp-m1-lbl');
+      const m1El = document.getElementById('insp-m1');
+      const m2Lbl = document.getElementById('insp-m2-lbl');
+      const m2El = document.getElementById('insp-m2');
+      if (!titleEl || !tagEl || !descEl || !m1El || !m2El) return;
+
+      if (!ent) {
+        titleEl.textContent = 'Vägnätet — Översikt';
+        tagEl.textContent = 'E4 / E6 / E20';
+        tagEl.className = 'text-[9px] font-mono-tech px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300 shrink-0';
+        descEl.textContent = 'Klicka på en händelse, vägkamerapunkt eller väg på kartan för att se detaljerad status.';
+        m1Lbl.textContent = 'AKTIVA OLYCKOR';
+        m1El.textContent = `${state.summary.active_accidents} st`;
+        m1El.className = 'text-rose-400 font-bold';
+        m2Lbl.textContent = 'HALKA / SNÖ';
+        m2El.textContent = `${state.summary.slippery_sections} sträckor`;
+        m2El.className = 'text-amber-300 font-bold';
+      } else if (ent._kind === 'incident') {
+        const isAcc = ent.category === 'accident' || ent.category === 'closure';
+        titleEl.textContent = `${ent.road} • ${ent.location}`;
+        tagEl.textContent = ent.type.toUpperCase();
+        tagEl.className = isAcc
+          ? 'text-[9px] font-mono-tech px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 shrink-0'
+          : 'text-[9px] font-mono-tech px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 shrink-0';
+        descEl.textContent = ent.message;
+        m1Lbl.textContent = 'VÄG / KATEGORI';
+        m1El.textContent = `${ent.road} (${ent.type})`;
+        m1El.className = isAcc ? 'text-rose-400 font-bold' : 'text-amber-300 font-bold';
+        m2Lbl.textContent = 'PÅVERKAN';
+        const sevMap = { 1: 'Låg', 2: 'Måttlig', 3: 'Stor', 4: 'Mycket stor', 5: 'Kritisk' };
+        m2El.textContent = sevMap[ent.severity] || 'Pågår';
+        m2El.className = 'text-cyan-300 font-bold';
+      } else if (ent._kind === 'camera') {
+        titleEl.textContent = ent.name;
+        tagEl.textContent = 'VÄGKAMERA';
+        tagEl.className = 'text-[9px] font-mono-tech px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 shrink-0';
+        descEl.textContent = ent.description || 'Livekamera längs det statliga vägnätet. Klicka för att visa bilden till höger.';
+        m1Lbl.textContent = 'SENASTE BILD';
+        m1El.textContent = ent.photo_time || 'LIVE';
+        m1El.className = 'text-emerald-400 font-bold';
+        m2Lbl.textContent = 'POSITION';
+        m2El.textContent = `${Number(ent.lat).toFixed(2)}°N, ${Number(ent.lon).toFixed(2)}°Ö`;
+        m2El.className = 'text-cyan-300 font-bold';
+      } else if (ent._kind === 'highway') {
+        const condNames = { dry: 'Torr / bar vägbana', wet: 'Våt vägbana', slippery: 'Risk för halka', snow_ice: 'Snö / is på vägbana' };
+        const cond = state.scenario === 'blizzard' ? 'snow_ice' : (state.corridors[ent.colorKey]?.condition || 'dry');
+        const spd = state.corridors[ent.colorKey]?.speed_kmh || state.summary.avg_speed_kmh;
+        titleEl.textContent = `${ent.id} • Huvudstråk`;
+        tagEl.textContent = 'VÄGSTATUS';
+        tagEl.className = 'text-[9px] font-mono-tech px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 shrink-0';
+        descEl.textContent = `Aktuellt väglag längs ${ent.id}: ${condNames[cond] || 'Bar väg'}.`;
+        m1Lbl.textContent = 'VÄGLAG';
+        m1El.textContent = condNames[cond] || 'Bar väg';
+        m1El.className = cond === 'dry' ? 'text-emerald-400 font-bold' : 'text-amber-300 font-bold';
+        m2Lbl.textContent = 'SNITTHASTIGHET';
+        m2El.textContent = `${spd} km/h`;
+        m2El.className = 'text-cyan-300 font-bold';
+      }
+    }
+
+    function nextCamera() {
+      if (!state.cameras.length) return;
+      state.camIndex = (state.camIndex + 1) % state.cameras.length;
+      updateCameraCard();
+    }
+
+    function prevCamera() {
+      if (!state.cameras.length) return;
+      state.camIndex = (state.camIndex - 1 + state.cameras.length) % state.cameras.length;
+      updateCameraCard();
+    }
+
+    function updateCameraCard() {
+      if (!state.cameras.length) return;
+      const cam = state.cameras[state.camIndex % state.cameras.length];
+      document.getElementById('cam-counter').textContent = `${(state.camIndex % state.cameras.length) + 1}/${state.cameras.length}`;
+      document.getElementById('cam-title').textContent = cam.name;
+      document.getElementById('cam-desc').textContent = cam.description || 'Vägkameravy i realtid';
+      document.getElementById('cam-time').textContent = cam.photo_time || 'LIVE';
+
+      const imgEl = document.getElementById('cam-image');
+      const simCanvas = document.getElementById('cam-sim-canvas');
+      if (cam.photo_url) {
+        imgEl.src = `/api/camera-proxy?url=${encodeURIComponent(cam.photo_url)}&t=${Date.now()}`;
+        imgEl.classList.remove('hidden');
+        simCanvas.classList.add('hidden');
+      } else {
+        imgEl.classList.add('hidden');
+        simCanvas.classList.remove('hidden');
+        drawSimulatedCamera(cam);
+      }
+    }
+
+    function drawSimulatedCamera(cam) {
+      const c = document.getElementById('cam-sim-canvas');
+      const ctx = c.getContext('2d');
+      const w = c.width = c.parentElement.clientWidth || 320;
+      const h = c.height = c.parentElement.clientHeight || 144;
+
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.55);
+      sky.addColorStop(0, '#09111e');
+      sky.addColorStop(1, '#1e293b');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // Horisont & vägbana i perspektiv
+      ctx.fillStyle = cam.scene === 'snow' ? '#cbd5e1' : '#0f172a';
+      ctx.fillRect(0, h * 0.52, w, h * 0.48);
+
+      ctx.beginPath();
+      ctx.moveTo(w * 0.44, h * 0.52);
+      ctx.lineTo(w * 0.56, h * 0.52);
+      ctx.lineTo(w * 0.92, h);
+      ctx.lineTo(w * 0.08, h);
+      ctx.closePath();
+      ctx.fillStyle = cam.scene === 'snow' ? '#475569' : '#1e293b';
+      ctx.fill();
+
+      // Mittlinje
+      ctx.strokeStyle = '#94a3b8';
+      ctx.setLineDash([8, 8]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, h * 0.53);
+      ctx.lineTo(w * 0.5, h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Strålkastare / bakljus
+      const t = (state.timeTick % 20) / 20;
+      const yCar = h * (0.58 + t * 0.32);
+      const spread = 14 + t * 45;
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(w * 0.5 - spread, yCar, 2.5 + t * 2, 0, Math.PI * 2);
+      ctx.arc(w * 0.5 - spread + 10, yCar, 2.5 + t * 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.arc(w * 0.5 + spread, h * 0.72, 3, 0, Math.PI * 2);
+      ctx.arc(w * 0.5 + spread - 9, h * 0.72, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function updateTicker() {
+      const msgs = state.incidents.slice(0, 6).map(i => `• ${i.road} (${i.type.toUpperCase()}): ${i.location} — ${i.message}`);
+      if (state.warnings.length) {
+        state.warnings.forEach(w => msgs.unshift(`• SMHI VÄDERVARNING (${w.severity.toUpperCase()}): ${w.event} — ${w.areas}`));
+      }
+      if (!msgs.length) {
+        msgs.push('• TRAFIKLÄGET: Normal framkomlighet på större delen av Europavägarna');
+      }
+      document.getElementById('ticker-content').innerHTML = [...msgs, ...msgs]
+        .map(m => `<span class="whitespace-nowrap">${m}</span>`).join('');
+    }
+
+    // =========================================================================
+    // 4. SVERIGES VÄGKARTA & TRAFIKPULS-GRAF (CANVAS)
+    // =========================================================================
+    const mapCanvas = document.getElementById('road-map-canvas');
+    const mapCtx = mapCanvas.getContext('2d');
+    const pulseCanvas = document.getElementById('traffic-pulse-canvas');
+    const pulseCtx = pulseCanvas.getContext('2d');
+
+    const swedenOutline = [
+      [0.57, 0.02], [0.68, 0.05], [0.77, 0.13], [0.64, 0.27], [0.51, 0.50],
+      [0.57, 0.61], [0.49, 0.73], [0.45, 0.83], [0.37, 0.93], [0.28, 0.95],
+      [0.25, 0.87], [0.21, 0.63], [0.33, 0.48], [0.47, 0.22]
+    ];
+
+    const highways = [
+      { id: 'E4', colorKey: 'E4_S', labelIdx: 1, labelOffset: [-18, -4], pts: [[0.29, 0.92], [0.36, 0.80], [0.45, 0.70], [0.51, 0.62], [0.50, 0.50], [0.56, 0.39], [0.64, 0.27], [0.74, 0.15]] },
+      { id: 'E4', colorKey: 'E4_N', labelIdx: 5, labelOffset: [18, 4], pts: [[0.50, 0.50], [0.56, 0.39], [0.64, 0.27], [0.74, 0.15]] },
+      { id: 'E6', colorKey: 'E6', labelIdx: 1, labelOffset: [-18, 0], pts: [[0.28, 0.94], [0.26, 0.85], [0.24, 0.74], [0.22, 0.64]] },
+      { id: 'E20', colorKey: 'E20', labelIdx: 1, labelOffset: [0, -12], pts: [[0.24, 0.74], [0.34, 0.67], [0.42, 0.63], [0.51, 0.62]] },
+      { id: 'E18', colorKey: 'E18', labelIdx: 1, labelOffset: [0, -12], pts: [[0.26, 0.61], [0.35, 0.60], [0.44, 0.60], [0.51, 0.62]] },
+      { id: 'E22', colorKey: 'E22', labelIdx: 1, labelOffset: [18, 8], pts: [[0.28, 0.94], [0.38, 0.91], [0.45, 0.83], [0.47, 0.71]] },
+      { id: 'Rv 40', colorKey: 'RV40', labelIdx: 1, labelOffset: [4, 13], pts: [[0.24, 0.74], [0.36, 0.78], [0.46, 0.77]] }
+    ];
+
+    function toPx(nx, ny, w, h) {
+      const aspect = 0.58;
+      let dh = h * 0.92;
+      let dw = dh * aspect;
+      if (dw > w * 0.82) { dw = w * 0.82; dh = dw / aspect; }
+      return [(w - dw) * 0.48 + nx * dw, (h - dh) * 0.5 + ny * dh];
+    }
+
+    function latLonToNorm(lat, lon) {
+      const ny = Math.max(0.03, Math.min(0.94, 0.02 + ((69.0 - lat) / 13.7) * 0.92));
+      // Kompensera för att norra Sverige lutar åt nordost i vår kartprojektion
+      const northShift = Math.max(0, (lat - 61.0) / 8.0) * 0.14;
+      let nx = 0.25 + ((lon - 11.1) / 13.0) * 0.45 + northShift;
+
+      // Hitta min/max X inuti Sverigepolygonen på aktuell höjd (ny) så att ingen punkt hamnar i havet eller i Norge
+      let minX = 1, maxX = 0;
+      for (let i = 0; i < swedenOutline.length; i++) {
+        const [x1, y1] = swedenOutline[i];
+        const [x2, y2] = swedenOutline[(i + 1) % swedenOutline.length];
+        if ((y1 <= ny && ny <= y2) || (y2 <= ny && ny <= y1)) {
+          const t = Math.abs(y2 - y1) < 1e-5 ? 0 : (ny - y1) / (y2 - y1);
+          const ix = x1 + t * (x2 - x1);
+          if (ix < minX) minX = ix;
+          if (ix > maxX) maxX = ix;
+        }
+      }
+      if (minX < maxX) {
+        nx = Math.max(minX + 0.025, Math.min(maxX - 0.025, nx));
+      }
+      return [nx, ny];
+    }
+
+    function drawRoadMap() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = mapCanvas.parentElement.clientWidth;
+      const h = mapCanvas.parentElement.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      if (mapCanvas.width !== Math.round(w * dpr)) {
+        mapCanvas.width = Math.round(w * dpr);
+        mapCanvas.height = Math.round(h * dpr);
+        mapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      mapCtx.clearRect(0, 0, w, h);
+
+      // Sverigekontur
+      mapCtx.beginPath();
+      swedenOutline.forEach(([nx, ny], idx) => {
+        const [px, py] = toPx(nx, ny, w, h);
+        if (idx === 0) mapCtx.moveTo(px, py);
+        else mapCtx.lineTo(px, py);
+      });
+      mapCtx.closePath();
+      mapCtx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      mapCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      mapCtx.lineWidth = 1.4;
+      mapCtx.fill();
+      mapCtx.stroke();
+
+      // Europavägar & riksvägar
+      const condColors = {
+        dry: '#34d399',
+        wet: '#38bdf8',
+        slippery: '#fbbf24',
+        snow_ice: '#c084fc'
+      };
+
+      highways.forEach(hw => {
+        const cond = state.scenario === 'blizzard'
+          ? 'snow_ice'
+          : (state.corridors[hw.colorKey]?.condition || 'dry');
+        const col = condColors[cond] || '#34d399';
+
+        mapCtx.beginPath();
+        hw.pts.forEach(([nx, ny], i) => {
+          const [px, py] = toPx(nx, ny, w, h);
+          if (i === 0) mapCtx.moveTo(px, py);
+          else mapCtx.lineTo(px, py);
+        });
+        mapCtx.strokeStyle = col;
+        mapCtx.lineWidth = 2.6;
+        mapCtx.stroke();
+
+        // Vägskylt (E4, E6, E18, E20, E22, Rv 40)
+        const lIdx = Math.min(hw.pts.length - 1, hw.labelIdx || 1);
+        const [lxBase, lyBase] = toPx(hw.pts[lIdx][0], hw.pts[lIdx][1], w, h);
+        const [ox, oy] = hw.labelOffset || [0, -10];
+        const lx = lxBase + ox;
+        const ly = lyBase + oy;
+
+        mapCtx.font = '700 9px "JetBrains Mono", monospace';
+        const textW = mapCtx.measureText(hw.id).width;
+        const boxW = textW + 8;
+        const boxH = 13;
+
+        mapCtx.fillStyle = 'rgba(6, 11, 22, 0.92)';
+        mapCtx.strokeStyle = col;
+        mapCtx.lineWidth = 1;
+        mapCtx.beginPath();
+        mapCtx.roundRect(lx - boxW / 2, ly - boxH / 2, boxW, boxH, 3);
+        mapCtx.fill();
+        mapCtx.stroke();
+
+        mapCtx.fillStyle = '#f8fafc';
+        mapCtx.textAlign = 'center';
+        mapCtx.textBaseline = 'middle';
+        mapCtx.fillText(hw.id, lx, ly + 0.5);
+        mapCtx.textBaseline = 'alphabetic';
+
+        // Animerad trafikpuls längs vägen
+        const segIdx = Math.floor((state.timeTick * 0.15) % (hw.pts.length - 1));
+        const frac = (state.timeTick * 0.15) % 1;
+        const [x1, y1] = toPx(hw.pts[segIdx][0], hw.pts[segIdx][1], w, h);
+        const [x2, y2] = toPx(hw.pts[segIdx + 1][0], hw.pts[segIdx + 1][1], w, h);
+        mapCtx.beginPath();
+        mapCtx.arc(x1 + (x2 - x1) * frac, y1 + (y2 - y1) * frac, 2.5, 0, Math.PI * 2);
+        mapCtx.fillStyle = '#ffffff';
+        mapCtx.fill();
+      });
+
+      // Vägkameror
+      state.cameras.forEach((cam, idx) => {
+        const [nx, ny] = latLonToNorm(cam.lat, cam.lon);
+        const [px, py] = toPx(nx, ny, w, h);
+        const isActiveCam = idx === (state.camIndex % state.cameras.length);
+        const isSelected = (state.hoveredEntity && state.hoveredEntity.id === cam.id) ||
+                           (state.selectedEntity && state.selectedEntity.id === cam.id);
+        if (isSelected) {
+          mapCtx.beginPath();
+          mapCtx.arc(px, py, 8.5, 0, Math.PI * 2);
+          mapCtx.strokeStyle = '#67e8f9';
+          mapCtx.lineWidth = 1.5;
+          mapCtx.stroke();
+        }
+        mapCtx.beginPath();
+        mapCtx.arc(px, py, (isActiveCam || isSelected) ? 5.5 : 3.5, 0, Math.PI * 2);
+        mapCtx.fillStyle = (isActiveCam || isSelected) ? '#22d3ee' : 'rgba(34, 211, 238, 0.65)';
+        mapCtx.fill();
+      });
+
+      // Olyckor, avspärrningar & vägarbeten
+      state.incidents.slice(0, 25).forEach(inc => {
+        const [nx, ny] = latLonToNorm(inc.lat, inc.lon);
+        const [px, py] = toPx(nx, ny, w, h);
+        const isAcc = inc.category === 'accident' || inc.category === 'closure';
+        const isSelected = (state.hoveredEntity && state.hoveredEntity.id === inc.id) ||
+                           (state.selectedEntity && state.selectedEntity.id === inc.id);
+        const pulse = (isSelected ? 7.5 : 5) + Math.sin(state.timeTick * 0.25) * 2.5;
+
+        mapCtx.beginPath();
+        mapCtx.arc(px, py, pulse, 0, Math.PI * 2);
+        mapCtx.fillStyle = isAcc ? 'rgba(244, 63, 94, 0.32)' : 'rgba(245, 158, 11, 0.28)';
+        mapCtx.fill();
+
+        mapCtx.beginPath();
+        mapCtx.arc(px, py, isSelected ? 5 : 3.8, 0, Math.PI * 2);
+        mapCtx.fillStyle = isAcc ? '#f43f5e' : '#fbbf24';
+        mapCtx.fill();
+
+        if (isSelected) {
+          mapCtx.beginPath();
+          mapCtx.arc(px, py, 7.5, 0, Math.PI * 2);
+          mapCtx.strokeStyle = '#ffffff';
+          mapCtx.lineWidth = 1.4;
+          mapCtx.stroke();
+        }
+      });
+    }
+
+    function hitTestRoadMap(clientX, clientY) {
+      const rect = mapCanvas.getBoundingClientRect();
+      const mx = clientX - rect.left;
+      const my = clientY - rect.top;
+      const w = rect.width;
+      const h = rect.height;
+
+      for (const inc of state.incidents.slice(0, 25)) {
+        const [nx, ny] = latLonToNorm(inc.lat, inc.lon);
+        const [px, py] = toPx(nx, ny, w, h);
+        if (Math.hypot(mx - px, my - py) < 14) {
+          return { ...inc, _kind: 'incident' };
+        }
+      }
+
+      for (let i = 0; i < state.cameras.length; i++) {
+        const cam = state.cameras[i];
+        const [nx, ny] = latLonToNorm(cam.lat, cam.lon);
+        const [px, py] = toPx(nx, ny, w, h);
+        if (Math.hypot(mx - px, my - py) < 14) {
+          return { ...cam, _kind: 'camera', _camIdx: i };
+        }
+      }
+
+      for (const hw of highways) {
+        const lIdx = Math.min(hw.pts.length - 1, hw.labelIdx || 1);
+        const [lxBase, lyBase] = toPx(hw.pts[lIdx][0], hw.pts[lIdx][1], w, h);
+        const [ox, oy] = hw.labelOffset || [0, -10];
+        if (Math.hypot(mx - (lxBase + ox), my - (lyBase + oy)) < 18) {
+          return { ...hw, _kind: 'highway' };
+        }
+      }
+
+      return null;
+    }
+
+    mapCanvas.addEventListener('mousemove', e => {
+      const hit = hitTestRoadMap(e.clientX, e.clientY);
+      state.hoveredEntity = hit;
+      mapCanvas.style.cursor = hit ? 'pointer' : 'crosshair';
+      updateMapInspector();
+    });
+
+    mapCanvas.addEventListener('mouseleave', () => {
+      state.hoveredEntity = null;
+      updateMapInspector();
+    });
+
+    mapCanvas.addEventListener('click', e => {
+      const hit = hitTestRoadMap(e.clientX, e.clientY);
+      state.selectedEntity = hit;
+      if (hit && hit._kind === 'camera' && typeof hit._camIdx === 'number') {
+        state.camIndex = hit._camIdx;
+        updateCameraCard();
+      }
+      updateMapInspector();
+    });
+
+    function drawSpeedGraph() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = pulseCanvas.parentElement.clientWidth;
+      const h = pulseCanvas.parentElement.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      if (pulseCanvas.width !== Math.round(w * dpr)) {
+        pulseCanvas.width = Math.round(w * dpr);
+        pulseCanvas.height = Math.round(h * dpr);
+        pulseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      pulseCtx.clearRect(0, 0, w, h);
+      const pts = state.speedHistory;
+      const minS = 40, maxS = 100;
+      const toY = s => h - ((s - minS) / (maxS - minS)) * h;
+
+      pulseCtx.beginPath();
+      pts.forEach((s, idx) => {
+        const x = (idx / (pts.length - 1)) * w;
+        const y = toY(s);
+        if (idx === 0) pulseCtx.moveTo(x, y);
+        else pulseCtx.lineTo(x, y);
+      });
+      pulseCtx.strokeStyle = state.summary.avg_speed_kmh < 65 ? '#fbbf24' : '#34d399';
+      pulseCtx.lineWidth = 2;
+      pulseCtx.stroke();
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('swedish-clock').textContent = now.toLocaleTimeString('sv-SE', { timeZone: 'Europe/Stockholm' });
+      document.getElementById('swedish-date').textContent =
+        now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm', weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase() + ' • SVENSK TID';
+    }
+
+    window.onload = function () {
+      updateClock();
+      renderDashboard();
+      fetchTrafficData();
+      setInterval(fetchTrafficData, 60000);
+
+      // Rotera vägkameran automatiskt var 15:e sekund för YouTube-streamen
+      setInterval(nextCamera, 15000);
+
+      setInterval(() => {
+        state.timeTick++;
+        updateClock();
+        const jitter = Math.sin(state.timeTick * 0.3) * 1.4;
+        const currentSpd = Math.round(state.summary.avg_speed_kmh + jitter);
+        state.speedHistory.push(currentSpd);
+        if (state.speedHistory.length > 90) state.speedHistory.shift();
+        if (state.cameras.length && !state.cameras[state.camIndex % state.cameras.length].photo_url) {
+          drawSimulatedCamera(state.cameras[state.camIndex % state.cameras.length]);
+        }
+      }, 1000);
+
+      function loop() {
+        drawRoadMap();
+        drawSpeedGraph();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>
