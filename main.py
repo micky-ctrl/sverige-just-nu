@@ -413,7 +413,8 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
     för samtliga fyra svenska elområden (SE1–SE4) från ENTSO-E Transparency API.
     """
     now_utc = datetime.now(timezone.utc)
-    start_str = (now_utc - timedelta(hours=3)).strftime("%Y%m%d%H00")
+    # 12 timmars fönster så att vi alltid fångar senaste publicerade mätperiod trots ev. publiceringsfördröjning
+    start_str = (now_utc - timedelta(hours=12)).strftime("%Y%m%d%H00")
     end_str = (now_utc + timedelta(hours=1)).strftime("%Y%m%d%H00")
 
     prod_totals = {"hydro": 0.0, "nuclear": 0.0, "wind": 0.0, "thermal": 0.0, "solar": 0.0, "other": 0.0}
@@ -427,10 +428,12 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
         }
         for z in ("SE1", "SE2", "SE3", "SE4")
     }
+    last_diag = ""
 
-    async def _fetch_zone_data(zone: str, eic: str) -> tuple[str, dict[str, float], float]:
+    async def _fetch_zone_data(zone: str, eic: str) -> tuple[str, dict[str, float], float, str]:
         z_prod = {"hydro": 0.0, "nuclear": 0.0, "wind": 0.0, "thermal": 0.0, "solar": 0.0, "other": 0.0}
         z_load = 0.0
+        diag = ""
 
         # A75: Actual Generation per Type
         try:
@@ -444,14 +447,18 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
                     "periodStart": start_str,
                     "periodEnd": end_str,
                 },
-                timeout=12.0,
+                timeout=14.0,
             )
-            if r_gen.status_code == 200 and "<TimeSeries>" in r_gen.text:
+            if r_gen.status_code != 200:
+                diag = f"A75 HTTP {r_gen.status_code}"
+            elif "<TimeSeries>" not in r_gen.text:
+                m_reason = re.search(r"<text>(.*?)</text>", r_gen.text)
+                diag = m_reason.group(1) if m_reason else "Inget TimeSeries i XML"
+            else:
                 root = ET.fromstring(r_gen.text)
                 for ts in root.iter():
                     if not ts.tag.endswith("TimeSeries"):
                         continue
-                    # Hoppa över ren förbruknings-serie i pumpkraft (outBiddingZone_Domain)
                     has_out_domain = any(el.tag.endswith("outBiddingZone_Domain.mRID") for el in ts.iter())
                     has_in_domain = any(el.tag.endswith("inBiddingZone_Domain.mRID") for el in ts.iter())
                     if has_out_domain and not has_in_domain:
@@ -466,6 +473,7 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
                         cat = ENTSOE_PSR_MAP.get(psr_type, "other")
                         z_prod[cat] += max(0.0, quantities[-1])
         except Exception as exc:
+            diag = f"A75 fel: {exc}"
             logger.warning("ENTSO-E A75 fel för %s: %s", zone, exc)
 
         # A65: Actual Total Load
@@ -480,7 +488,7 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
                     "periodStart": start_str,
                     "periodEnd": end_str,
                 },
-                timeout=12.0,
+                timeout=14.0,
             )
             if r_load.status_code == 200 and "<TimeSeries>" in r_load.text:
                 root = ET.fromstring(r_load.text)
@@ -490,10 +498,12 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
         except Exception as exc:
             logger.warning("ENTSO-E A65 fel för %s: %s", zone, exc)
 
-        return zone, z_prod, z_load
+        return zone, z_prod, z_load, diag
 
     results = await asyncio.gather(*[_fetch_zone_data(z, eic) for z, eic in EIC_ZONES.items()])
-    for zone, z_prod, z_load in results:
+    for zone, z_prod, z_load, diag in results:
+        if diag:
+            last_diag = diag
         for k, v in z_prod.items():
             prod_totals[k] += v
         z_prod_sum = sum(z_prod.values())
@@ -534,7 +544,7 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
         )
         return True
 
-    grid_state["sources"]["entsoe_status"] = "ENTSO-E svarade utan produktionsdata"
+    grid_state["sources"]["entsoe_status"] = last_diag or "ENTSO-E svarade utan produktionsdata"
     return False
 
 
@@ -917,7 +927,7 @@ async def fetch_entsoe_crossborder(client: httpx.AsyncClient) -> None:
         return
 
     now_utc = datetime.now(timezone.utc)
-    start_str = (now_utc - timedelta(hours=2)).strftime("%Y%m%d%H00")
+    start_str = (now_utc - timedelta(hours=8)).strftime("%Y%m%d%H00")
     end_str = (now_utc + timedelta(hours=1)).strftime("%Y%m%d%H00")
 
     country_flows: dict[str, float] = {k: 0.0 for k in EIC_NEIGHBORS}
@@ -1194,28 +1204,27 @@ async def background_poller() -> None:
             try:
                 now_mono = time.monotonic()
 
-                # 1. Snabba realtidsflöden: SvK & Fingrid (var 30:e sekund)
-                svk_ok, fingrid_ok = await asyncio.gather(
-                    fetch_svk_controlroom(client),
-                    fetch_fingrid_frequency(client),
-                    return_exceptions=True,
-                )
+                # 1. Snabbt realtidsflöde: Fingrid frekvens (var 30:e sekund, 2 anrop/min)
+                fingrid_ok = await fetch_fingrid_frequency(client)
 
-                if svk_ok is True or fingrid_ok is True:
+                if fingrid_ok is True:
                     grid_state["status"] = "live"
 
-                grid_state["updated_at_utc"] = datetime.now(timezone.utc).isoformat()
-
-                # 2. Tunga datakällor parallellt (varannan minut)
+                # 2. Tunga datakällor parallellt varannan minut (ENTSO-E/SvK, spotpriser, väder & avbrott)
                 if now_mono - last_heavy_fetch >= 120 or last_heavy_fetch == 0.0:
-                    await asyncio.gather(
+                    svk_res = await asyncio.gather(
+                        fetch_svk_controlroom(client),
                         fetch_spot_prices(client),
                         fetch_power_outages(client),
                         fetch_smhi_weather(client),
                         fetch_entsoe_crossborder(client),
                         return_exceptions=True,
                     )
+                    if svk_res[0] is True:
+                        grid_state["status"] = "live"
                     last_heavy_fetch = now_mono
+
+                grid_state["updated_at_utc"] = datetime.now(timezone.utc).isoformat()
             except Exception as exc:
                 logger.error("Oväntat fel i grid background_poller: %s", exc)
 
