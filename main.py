@@ -9,9 +9,9 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 load_dotenv()
@@ -25,6 +25,7 @@ logger = logging.getLogger("svk-backend")
 # API-nycklar från .env
 FINGRID_API_KEY = os.getenv("FINGRID_API_KEY", "").strip()
 ENTSOE_API_KEY = os.getenv("ENTSOE_API_KEY", "").strip()
+TRAFIKVERKET_API_KEY = os.getenv("TRAFIKVERKET_API_KEY", "").strip()
 
 # Endpoints
 FINGRID_FREQ_URL = "https://data.fingrid.fi/api/datasets/177/data/latest"
@@ -886,9 +887,12 @@ async def background_poller() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from traffic_main import traffic_poller
     task = asyncio.create_task(background_poller())
+    traffic_task = asyncio.create_task(traffic_poller())
     yield
     task.cancel()
+    traffic_task.cancel()
 
 
 app = FastAPI(
@@ -910,6 +914,18 @@ async def get_grid_status():
     return grid_state
 
 
+@app.get("/api/traffic")
+async def get_traffic_status():
+    from traffic_main import traffic_state
+    return traffic_state
+
+
+@app.get("/api/camera-proxy")
+async def proxy_camera_image(url: str = Query(..., description="Trafikverket PhotoUrl")):
+    from traffic_main import proxy_camera_image as _proxy
+    return await _proxy(url=url)
+
+
 @app.get("/api/health")
 async def health_check():
     return {
@@ -917,6 +933,7 @@ async def health_check():
         "status": grid_state["status"],
         "fingrid_key_configured": bool(FINGRID_API_KEY),
         "entsoe_key_configured": bool(ENTSOE_API_KEY),
+        "trafikverket_key_configured": bool(TRAFIKVERKET_API_KEY),
         "updated_at_utc": grid_state["updated_at_utc"],
     }
 
@@ -942,6 +959,12 @@ if os.path.isdir("static"):
     @app.get("/")
     async def serve_frontend():
         return FileResponse("static/index.html")
+
+    @app.get("/trafik")
+    async def serve_traffic_page():
+        if os.path.isfile("static/trafik_just_nu.html"):
+            return FileResponse("static/trafik_just_nu.html")
+        return JSONResponse({"detail": "static/trafik_just_nu.html hittades inte."}, status_code=404)
 
     @app.get("/Bubbeljakten")
     async def redirect_bubbeljakten():
