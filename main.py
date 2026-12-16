@@ -67,10 +67,15 @@ async def proxy_camera_image(url: str = Query(..., description="Trafikverket Pho
     """Proxyar Trafikverkets kamerabilder så webbläsaren slipper CORS-blockering."""
     if not (url.startswith("https://") and "trafikverket.se/" in url):
         raise HTTPException(status_code=400, detail="Endast Trafikverkets kamerabilder tillåts.")
-    async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; SverigeJustNu/2.0)",
+        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "Referer": "https://trafiken.nu/",
+    }
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=headers) as client:
         resp = await client.get(url)
-        if resp.status_code != 200:
-            raise HTTPException(status_code=502, detail="Kunde inte hämta kamerabild.")
+        if resp.status_code != 200 or len(resp.content) < 500:
+            raise HTTPException(status_code=502, detail="Kunde inte hämta giltig kamerabild.")
         content_type = resp.headers.get("content-type", "image/jpeg")
         return Response(content=resp.content, media_type=content_type)
 
