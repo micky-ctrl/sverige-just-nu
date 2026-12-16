@@ -292,10 +292,57 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
     last_diag = ""
     entsoe_sem = asyncio.Semaphore(4)
 
+    def _parse_entsoe_series_by_time(xml_text: str, filter_psr: bool = False) -> dict[datetime, float]:
+        """Summerar MW per exakt UTC-tidsstämpel (start + position * resolution)."""
+        by_time: dict[datetime, float] = {}
+        root = ET.fromstring(xml_text)
+        for ts in root.iter():
+            if not ts.tag.endswith("TimeSeries"):
+                continue
+            if filter_psr:
+                has_out_domain = any(el.tag.endswith("outBiddingZone_Domain.mRID") for el in ts.iter())
+                has_in_domain = any(el.tag.endswith("inBiddingZone_Domain.mRID") for el in ts.iter())
+                if has_out_domain and not has_in_domain:
+                    continue
+            for period in ts.iter():
+                if not period.tag.endswith("Period"):
+                    continue
+                start_dt: datetime | None = None
+                step_mins = 15
+                points: list[tuple[int, float]] = []
+                for el in period.iter():
+                    if el.tag.endswith("start") and el.text:
+                        start_dt = datetime.fromisoformat(el.text.strip().replace("Z", "+00:00"))
+                    elif el.tag.endswith("resolution") and el.text:
+                        res_str = el.text.strip()
+                        if res_str == "PT60M":
+                            step_mins = 60
+                        elif res_str == "PT30M":
+                            step_mins = 30
+                        else:
+                            step_mins = 15
+                    elif el.tag.endswith("Point"):
+                        pos_val = 1
+                        qty_val: float | None = None
+                        for p_el in el:
+                            if p_el.tag.endswith("position") and p_el.text:
+                                pos_val = int(p_el.text.strip())
+                            elif p_el.tag.endswith("quantity") and p_el.text:
+                                qty_val = float(p_el.text.strip())
+                        if qty_val is not None:
+                            points.append((pos_val, max(0.0, qty_val)))
+                if start_dt is not None:
+                    for pos_val, qty_val in points:
+                        pt_dt = start_dt + timedelta(minutes=(pos_val - 1) * step_mins)
+                        by_time[pt_dt] = by_time.get(pt_dt, 0.0) + qty_val
+        return by_time
+
     async def _fetch_zone_data(zone: str, eic: str) -> tuple[str, dict[str, float], float, str]:
         z_prod = {"hydro": 0.0, "nuclear": 0.0, "wind": 0.0, "thermal": 0.0, "solar": 0.0, "other": 0.0}
         z_load = 0.0
         diag = ""
+        prod_by_psr_time: dict[str, dict[datetime, float]] = {k: {} for k in z_prod}
+        load_by_time: dict[datetime, float] = {}
 
         # A75: Actual Generation per Type
         try:
@@ -331,10 +378,11 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
                         if el.tag.endswith("psrType") and el.text:
                             psr_type = el.text.strip()
                             break
-                    quantities = [float(el.text) for el in ts.iter() if el.tag.endswith("quantity") and el.text]
-                    if quantities:
-                        cat = ENTSOE_PSR_MAP.get(psr_type, "other")
-                        z_prod[cat] += max(0.0, quantities[-1])
+                    cat = ENTSOE_PSR_MAP.get(psr_type, "other")
+                    ts_xml = ET.tostring(ts, encoding="unicode")
+                    series_map = _parse_entsoe_series_by_time(f"<Root>{ts_xml}</Root>", filter_psr=False)
+                    for dt_pt, mw_val in series_map.items():
+                        prod_by_psr_time[cat][dt_pt] = prod_by_psr_time[cat].get(dt_pt, 0.0) + mw_val
         except Exception as exc:
             diag = f"A75 {type(exc).__name__}"
             logger.warning("ENTSO-E A75 fel för %s: %s", zone, type(exc).__name__)
@@ -355,12 +403,28 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
                     timeout=25.0,
                 )
             if r_load.status_code == 200 and "<TimeSeries>" in r_load.text:
-                root = ET.fromstring(r_load.text)
-                quantities = [float(el.text) for el in root.iter() if el.tag.endswith("quantity") and el.text]
-                if quantities:
-                    z_load = max(0.0, quantities[-1])
+                load_by_time = _parse_entsoe_series_by_time(r_load.text, filter_psr=False)
         except Exception as exc:
             logger.warning("ENTSO-E A65 fel för %s: %s", zone, type(exc).__name__)
+
+        # Synkronisera produktion och förbrukning till senaste gemensamma kvart
+        all_prod_times = sorted({dt for m in prod_by_psr_time.values() for dt in m.keys()})
+        common_times = [dt for dt in all_prod_times if dt in load_by_time]
+        target_dt = common_times[-1] if common_times else (all_prod_times[-1] if all_prod_times else None)
+
+        if target_dt is not None:
+            for cat in z_prod:
+                if target_dt in prod_by_psr_time[cat]:
+                    z_prod[cat] = prod_by_psr_time[cat][target_dt]
+                elif prod_by_psr_time[cat]:
+                    latest_cat_dt = max(prod_by_psr_time[cat].keys())
+                    z_prod[cat] = prod_by_psr_time[cat][latest_cat_dt]
+            if target_dt in load_by_time:
+                z_load = load_by_time[target_dt]
+            elif load_by_time:
+                z_load = load_by_time[max(load_by_time.keys())]
+        elif load_by_time:
+            z_load = load_by_time[max(load_by_time.keys())]
 
         return zone, z_prod, z_load, diag
 
@@ -879,7 +943,7 @@ async def grid_background_poller() -> None:
                 if fingrid_ok is True:
                     grid_state["status"] = "live"
 
-                if now_mono - last_heavy_fetch >= 120 or last_heavy_fetch == 0.0:
+                if now_mono - last_heavy_fetch >= 45 or last_heavy_fetch == 0.0:
                     svk_res = await asyncio.gather(
                         fetch_svk_controlroom(client),
                         fetch_spot_prices(client),
@@ -896,4 +960,4 @@ async def grid_background_poller() -> None:
             except Exception as exc:
                 logger.error("Oväntat fel i grid_background_poller: %s", exc)
 
-            await asyncio.sleep(30)
+            await asyncio.sleep(20)
