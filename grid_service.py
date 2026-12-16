@@ -902,7 +902,11 @@ async def fetch_entsoe_crossborder(client: httpx.AsyncClient) -> None:
             root = ET.fromstring(r.text)
             quantities = [float(el.text) for el in root.iter() if el.tag.endswith("quantity") and el.text]
             if quantities:
-                return country, direction * quantities[-1], True
+                # Använd senaste timvärdet (och ignorera eventuella ofullständiga 0-punkter precis vid timskifte)
+                latest_q = quantities[-1]
+                if latest_q == 0.0 and len(quantities) >= 2 and quantities[-2] > 0.0:
+                    latest_q = quantities[-2]
+                return country, direction * latest_q, True
         except Exception:
             pass
         return country, 0.0, False
