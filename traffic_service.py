@@ -237,7 +237,9 @@ async def fetch_trafikverket_data(client: httpx.AsyncClient) -> bool:
             logger.warning("Trafikverket %s fel: %s", object_type, exc)
             return [], f"{object_type}: {exc}"
 
-    sit_res, sit_err = await _query_tv("Situation", "1.5", 120)
+    sit_res, sit_err = await _query_tv("Situation", "1.6", 120)
+    if not sit_res:
+        sit_res, sit_err = await _query_tv("Situation", "1.5", 120)
     wx_res, _ = await _query_tv("WeatherMeasurepoint", "2.1", 120)
     rc_res, _ = await _query_tv("RoadCondition", "1.2", 120)
     cam_res, cam_err = await _query_tv(
