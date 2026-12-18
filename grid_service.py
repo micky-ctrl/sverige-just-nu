@@ -261,7 +261,7 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
         }
         for z in ("SE1", "SE2", "SE3", "SE4")
     }
-    entsoe_sem = asyncio.Semaphore(4)
+    entsoe_sem = asyncio.Semaphore(2)
     a75_errors: list[str] = []
     a65_errors: list[str] = []
 
@@ -320,7 +320,7 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
                         "periodStart": start_str,
                         "periodEnd": end_str,
                     },
-                    timeout=25.0,
+                    timeout=45.0,
                 )
             elapsed_ms = (time.monotonic() - t0) * 1000.0
             if r_gen.status_code != 200:
@@ -372,7 +372,7 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
                         "periodStart": start_str,
                         "periodEnd": end_str,
                     },
-                    timeout=25.0,
+                    timeout=45.0,
                 )
             elapsed_ms = (time.monotonic() - t0) * 1000.0
             if r_load.status_code != 200:
