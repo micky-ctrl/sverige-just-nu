@@ -1799,10 +1799,17 @@
       const descEl = document.getElementById('insp-desc');
       const m1El = document.getElementById('insp-m1');
       const m2El = document.getElementById('insp-m2');
+      const metricsGrid = document.getElementById('insp-metrics');
       if (!titleEl || !tagEl || !descEl || !m1El || !m2El) return;
 
       const m1Lbl = m1El.previousElementSibling;
       const m2Lbl = m2El.previousElementSibling;
+      const m1Box = m1El.parentElement;
+      if (m1Box) m1Box.classList.remove('hidden');
+      if (metricsGrid) {
+        metricsGrid.classList.remove('grid-cols-1');
+        metricsGrid.classList.add('grid-cols-2');
+      }
 
       if (!ent) {
         titleEl.textContent = 'Sverige — Översikt';
@@ -1873,14 +1880,20 @@
         descEl.textContent = reactorLines
           ? reactorLines
           : (hasMw ? ent.info : `${ent.info} (Realtidsdata per enskilt kraftverk saknas i ENTSO-E.)`);
-        if (m1Lbl) m1Lbl.textContent = 'AKTUELL EFFEKT';
-        m1El.textContent = hasMw ? formatMW(ent.mw) : 'Data saknas';
-        m1El.className = hasMw ? 'text-emerald-400 font-bold' : 'text-slate-400 font-bold';
-        if (m2Lbl) m2Lbl.textContent = 'MAX / UTNYTTJANDE';
         if (hasMw) {
+          if (m1Lbl) m1Lbl.textContent = 'AKTUELL EFFEKT';
+          m1El.textContent = formatMW(ent.mw);
+          m1El.className = 'text-emerald-400 font-bold';
+          if (m2Lbl) m2Lbl.textContent = 'MAX / UTNYTTJANDE';
           const pct = ((ent.mw / ent.maxMw) * 100).toFixed(1).replace('.', ',');
           m2El.textContent = `${formatMW(ent.maxMw)} (${pct} %)`;
         } else {
+          if (m1Box) m1Box.classList.add('hidden');
+          if (metricsGrid) {
+            metricsGrid.classList.remove('grid-cols-2');
+            metricsGrid.classList.add('grid-cols-1');
+          }
+          if (m2Lbl) m2Lbl.textContent = 'MAXEFFEKT';
           m2El.textContent = formatMW(ent.maxMw);
         }
         m2El.className = 'text-cyan-400 font-bold';
