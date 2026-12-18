@@ -1144,7 +1144,12 @@
           if (typeof val === 'number') {
             c.mw = Math.round(val);
             c.status = countryQ.status || 'live';
-            c.ageSeconds = typeof countryQ.age_seconds === 'number' ? countryQ.age_seconds : null;
+            if (countryQ.interval_end_utc) {
+              const endMs = Date.parse(countryQ.interval_end_utc);
+              c.ageSeconds = Number.isFinite(endMs) ? Math.max(0, (Date.now() - endMs) / 1000) : null;
+            } else {
+              c.ageSeconds = typeof countryQ.age_seconds === 'number' ? countryQ.age_seconds : null;
+            }
           } else {
             c.mw = null;
             c.status = 'missing';
@@ -1188,11 +1193,22 @@
         let qHtml = '';
         if (state.isLiveActive && state.lastBackendPayload) {
           const dq = state.dataQuality || {};
+          const getAgeMinutes = (item) => {
+            if (item && item.interval_end_utc) {
+              const endMs = Date.parse(item.interval_end_utc);
+              if (Number.isFinite(endMs)) {
+                return Math.max(0, Math.round((Date.now() - endMs) / 60000));
+              }
+            }
+            return (item && typeof item.age_seconds === 'number')
+              ? Math.max(0, Math.round(item.age_seconds / 60))
+              : null;
+          };
           const formatAgeStatus = (label, item) => {
             if (!item || item.status === 'missing') {
               return `<div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-400 shrink-0"></span><span class="text-slate-200">${label} – data saknas</span></div>`;
             }
-            const mins = typeof item.age_seconds === 'number' ? Math.max(0, Math.round(item.age_seconds / 60)) : null;
+            const mins = getAgeMinutes(item);
             if (item.status === 'delayed') {
               const ageTxt = mins !== null ? `${mins} min gammal` : 'fördröjd';
               return `<div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span><span class="text-slate-200">${label} – ${ageTxt}</span></div>`;
