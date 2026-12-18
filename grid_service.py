@@ -663,7 +663,7 @@ async def fetch_smhi_weather(client: httpx.AsyncClient) -> None:
 
 
 async def fetch_spot_prices(client: httpx.AsyncClient) -> bool:
-    """Hämtar aktuella timpriser i öre/kWh (exkl. moms), 72h historik samt morgondagens priser."""
+    """Hämtar aktuella kvarts-/timpriser i öre/kWh (exkl. moms), 72h historik samt morgondagens priser parallellt."""
     now_se = datetime.now(ZoneInfo("Europe/Stockholm"))
     target_days = [now_se - timedelta(days=d) for d in (3, 2, 1, 0)]
     tomorrow_dt = now_se + timedelta(days=1)
@@ -671,56 +671,65 @@ async def fetch_spot_prices(client: httpx.AsyncClient) -> bool:
     zone_current_ore: dict[str, float] = {}
     zone_day_slots: dict[str, list[dict[str, Any]]] = {z: [] for z in ("SE1", "SE2", "SE3", "SE4")}
     zone_tomorrow_slots: dict[str, list[dict[str, Any]]] = {z: [] for z in ("SE1", "SE2", "SE3", "SE4")}
+    price_sem = asyncio.Semaphore(8)
 
-    for zone in ("SE1", "SE2", "SE3", "SE4"):
-        for day_dt in target_days:
-            url = ELPRISJUSTNU_URL.format(
-                year=day_dt.strftime("%Y"),
-                month=day_dt.strftime("%m"),
-                day=day_dt.strftime("%d"),
-                zone=zone,
-            )
-            try:
-                resp = await client.get(url, timeout=10.0)
-                if resp.status_code != 200:
-                    continue
-                slots = resp.json()
-                if not isinstance(slots, list):
-                    continue
-
-                for slot in slots:
-                    start_raw = slot.get("time_start")
-                    sek_kwh = float(slot.get("SEK_per_kWh", 0.0))
-                    ore_kwh = round(sek_kwh * 100.0, 2)
-                    if not start_raw:
-                        continue
-                    dt_slot = datetime.fromisoformat(start_raw)
-                    zone_day_slots[zone].append({"dt": dt_slot, "ore": ore_kwh})
-
-                    if day_dt.date() == now_se.date() and dt_slot.hour == now_se.hour:
-                        zone_current_ore[zone] = ore_kwh
-            except Exception as exc:
-                logger.warning("Kunde inte hämta spotpris för %s (%s): %s", zone, day_dt.strftime("%Y-%m-%d"), exc)
-
-        tmr_url = ELPRISJUSTNU_URL.format(
-            year=tomorrow_dt.strftime("%Y"),
-            month=tomorrow_dt.strftime("%m"),
-            day=tomorrow_dt.strftime("%d"),
+    async def _fetch_day(zone: str, day_dt: datetime, is_tomorrow: bool) -> tuple[str, bool, list[dict[str, Any]]]:
+        url = ELPRISJUSTNU_URL.format(
+            year=day_dt.strftime("%Y"),
+            month=day_dt.strftime("%m"),
+            day=day_dt.strftime("%d"),
             zone=zone,
         )
+        parsed_slots: list[dict[str, Any]] = []
         try:
-            r_tmr = await client.get(tmr_url, timeout=8.0)
-            if r_tmr.status_code == 200 and isinstance(r_tmr.json(), list):
-                for slot in r_tmr.json():
-                    start_raw = slot.get("time_start")
-                    ore_kwh = round(float(slot.get("SEK_per_kWh", 0.0)) * 100.0, 2)
-                    if start_raw:
-                        zone_tomorrow_slots[zone].append({
-                            "dt": datetime.fromisoformat(start_raw),
-                            "ore": ore_kwh,
-                        })
-        except Exception:
-            pass
+            async with price_sem:
+                resp = await client.get(url, timeout=12.0)
+            if resp.status_code != 200:
+                return zone, is_tomorrow, parsed_slots
+            slots = resp.json()
+            if not isinstance(slots, list):
+                return zone, is_tomorrow, parsed_slots
+
+            for slot in slots:
+                start_raw = slot.get("time_start")
+                if not start_raw:
+                    continue
+                sek_kwh = float(slot.get("SEK_per_kWh", 0.0))
+                ore_kwh = round(sek_kwh * 100.0, 2)
+                dt_slot = datetime.fromisoformat(start_raw)
+                parsed_slots.append({"dt": dt_slot, "ore": ore_kwh})
+        except Exception as exc:
+            if not is_tomorrow:
+                logger.warning("Kunde inte hämta spotpris för %s (%s): %s", zone, day_dt.strftime("%Y-%m-%d"), exc)
+        return zone, is_tomorrow, parsed_slots
+
+    tasks = []
+    for zone in ("SE1", "SE2", "SE3", "SE4"):
+        for day_dt in target_days:
+            tasks.append(_fetch_day(zone, day_dt, False))
+        tasks.append(_fetch_day(zone, tomorrow_dt, True))
+
+    results = await asyncio.gather(*tasks)
+    for zone, is_tomorrow, parsed_slots in results:
+        if is_tomorrow:
+            zone_tomorrow_slots[zone].extend(parsed_slots)
+        else:
+            zone_day_slots[zone].extend(parsed_slots)
+
+    # Plocka exakt aktuell kvart (eller senaste giltiga timme/slot idag som backup)
+    for zone in ("SE1", "SE2", "SE3", "SE4"):
+        today_slots = sorted(
+            [s for s in zone_day_slots[zone] if s["dt"].date() == now_se.date()],
+            key=lambda x: x["dt"],
+        )
+        if not today_slots:
+            continue
+        past_or_now = [s for s in today_slots if s["dt"] <= now_se]
+        if past_or_now:
+            zone_current_ore[zone] = past_or_now[-1]["ore"]
+        else:
+            same_hour = [s for s in today_slots if s["dt"].hour == now_se.hour]
+            zone_current_ore[zone] = same_hour[0]["ore"] if same_hour else today_slots[0]["ore"]
 
     if zone_current_ore:
         for z, ore in zone_current_ore.items():
