@@ -189,6 +189,9 @@
                 <span class="text-slate-400">Frekvenskälla:</span>
                 <span id="tooltip-freq-src" class="text-slate-200">Intern fysikmodell</span>
               </div>
+              <div id="tooltip-quality-list" class="pt-2 mt-1.5 border-t border-slate-800/80 space-y-1 text-[10px]">
+                <!-- Fylls dynamiskt av updateModeUI() -->
+              </div>
             </div>
             <p id="tooltip-error-msg" class="text-[10px] text-amber-300/90 mt-2 pt-1.5 border-t border-slate-800/80">
               Starta FastAPI-servern lokalt (uvicorn main:app --port 8000) för att strömma skarp data.
@@ -453,6 +456,14 @@
             <div class="flex items-center gap-1.5">
               <span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>
               <span class="text-slate-300">Aktivt strömavbrott</span>
+            </div>
+          </div>
+
+          <!-- Permanent datakvalitet-ruta (syns även i stream) -->
+          <div id="map-quality-box" class="absolute bottom-2 left-2 w-52 sm:w-56 bg-slate-950/85 backdrop-blur-md border border-slate-800/90 rounded-lg p-2 text-[10px] font-mono-tech pointer-events-none z-10 space-y-1">
+            <div class="font-bold uppercase tracking-wider text-slate-400 text-[9px] font-sans mb-0.5">Datakvalitet</div>
+            <div id="map-quality-list" class="space-y-0.5 text-[10px]">
+              <div class="text-slate-400">Inväntar data…</div>
             </div>
           </div>
 
@@ -1170,6 +1181,61 @@
         (state.backendReachable
           ? 'Ansluten till FastAPI-backend. Klicka på statusknappen för att växla läge.'
           : 'Starta FastAPI-servern lokalt (uvicorn main:app --port 8000) för att strömma skarp data.');
+
+      const qListEl = document.getElementById('tooltip-quality-list');
+      const mapQListEl = document.getElementById('map-quality-list');
+      if (qListEl || mapQListEl) {
+        let qHtml = '';
+        if (state.isLiveActive && state.lastBackendPayload) {
+          const dq = state.dataQuality || {};
+          const formatAgeStatus = (label, item) => {
+            if (!item || item.status === 'missing') {
+              return `<div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-400 shrink-0"></span><span class="text-slate-200">${label} – data saknas</span></div>`;
+            }
+            const mins = typeof item.age_seconds === 'number' ? Math.max(0, Math.round(item.age_seconds / 60)) : null;
+            if (item.status === 'delayed') {
+              const ageTxt = mins !== null ? `${mins} min gammal` : 'fördröjd';
+              return `<div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span><span class="text-slate-200">${label} – ${ageTxt}</span></div>`;
+            }
+            const ageTxt = mins !== null ? `live (${mins} min)` : 'live';
+            return `<div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span><span class="text-slate-200">${label} – ${ageTxt}</span></div>`;
+          };
+
+          const rows = [
+            formatAgeStatus('Produktion', dq.production),
+            formatAgeStatus('Förbrukning', dq.consumption),
+          ];
+
+          const liveCount = interconnectors.filter(c => c.status === 'live').length;
+          const totalCount = interconnectors.length;
+          const icDot = liveCount === totalCount ? 'bg-emerald-400' : (liveCount > 0 ? 'bg-amber-400' : 'bg-rose-400');
+          rows.push(`<div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${icDot} shrink-0"></span><span class="text-slate-200">Utlandsflöden – ${liveCount} av ${totalCount} aktuella</span></div>`);
+
+          interconnectors.forEach(c => {
+            if (c.status === 'missing' || c.mw === null) {
+              rows.push(`<div class="flex items-center gap-1.5 pl-2"><span class="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0"></span><span class="text-slate-300">${c.name} – data saknas</span></div>`);
+            } else if (c.status === 'delayed') {
+              const m = typeof c.ageSeconds === 'number' ? Math.max(1, Math.round(c.ageSeconds / 60)) : null;
+              rows.push(`<div class="flex items-center gap-1.5 pl-2"><span class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span><span class="text-slate-300">${c.name} – ${m ? `${m} min gammal` : 'fördröjd'}</span></div>`);
+            }
+          });
+
+          const chk = state.lastBackendPayload.exchange_balance_check;
+          if (chk && chk.ok === true) {
+            rows.push(`<div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span><span class="text-slate-200">Energibalans – verifierad</span></div>`);
+          } else if (chk && chk.ok === false) {
+            rows.push(`<div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span><span class="text-slate-200">Energibalans – avvikelse (${Math.round(chk.diff_mw || 0)} MW)</span></div>`);
+          } else {
+            rows.push(`<div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span><span class="text-slate-300">Energibalans – ej verifierad</span></div>`);
+          }
+
+          qHtml = rows.join('');
+        } else {
+          qHtml = `<div class="text-slate-400">Realtidsstatus visas när live-läge är aktivt.</div>`;
+        }
+        if (qListEl) qListEl.innerHTML = qHtml;
+        if (mapQListEl) mapQListEl.innerHTML = qHtml;
+      }
 
       const connStateEl = document.getElementById('tooltip-conn-state');
       if (state.backendReachable) {
