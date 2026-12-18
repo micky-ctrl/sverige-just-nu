@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import math
+from html.parser import HTMLParser
 import os
 import re
 import time
@@ -54,6 +56,8 @@ ENTSOE_PSR_MAP = {
     "B04": "thermal",  # Fossil Gas
     "B05": "thermal",  # Fossil Hard coal
     "B06": "thermal",  # Fossil Oil
+    "B07": "thermal",  # Fossil Oil shale
+    "B08": "thermal",  # Fossil Peat
     "B09": "thermal",  # Geothermal
     "B10": "hydro",    # Hydro Pumped Storage
     "B11": "hydro",    # Hydro Run-of-river and poundage
@@ -66,28 +70,6 @@ ENTSOE_PSR_MAP = {
     "B18": "wind",     # Wind Offshore
     "B19": "wind",     # Wind Onshore
     "B20": "other",    # Other
-}
-
-# Spåra senaste lyckade hämtning per datamängd för att avgöra LIVE vs FÖRDRÖJD vs DATA SAKNAS
-_last_success_mono: dict[str, float] = {
-    "production": 0.0,
-    "consumption": 0.0,
-    "interconnectors": 0.0,
-    "prices": 0.0,
-    "frequency": 0.0,
-    "outages": 0.0,
-    "weather": 0.0,
-}
-
-# Senaste uppmätta tidsstämpel (ISO UTC) per datamängd
-_last_data_ts: dict[str, str | None] = {
-    "production": None,
-    "consumption": None,
-    "interconnectors": None,
-    "prices": None,
-    "frequency": None,
-    "outages": None,
-    "weather": None,
 }
 
 grid_state: dict[str, Any] = {
@@ -115,6 +97,15 @@ grid_state: dict[str, Any] = {
         "tolerance_mw": 350.0,
     },
     "carbon_intensity_gco2_kwh": None,
+    "fossil_free_min_pct": None,
+    "plants_mw": {"Forsmark": None, "Ringhals": None, "Oskarshamn": None},
+    "reactors_mw": dict.fromkeys(("F1", "F2", "F3", "R3", "R4", "O3")),
+    "derived": {
+        "net_export_mw": "Beräknad produktion minus förbrukning vid samma period",
+        "carbon_intensity_gco2_kwh": "Modell med schablonfaktorer per kraftslag",
+        "fossil_free_min_pct": "Kända fossilfria kraftslag inklusive biomassa. Blandat avfall och okänt bränsle ingår inte.",
+        "cost_since_midnight_msek": "Beräknad områdesvis från spotpriser och förbrukning för avslutade intervall",
+    },
     "cost_since_midnight_msek": None,
     "weather": {
         "temperatures_c": {"SE1": None, "SE2": None, "SE3": None, "SE4": None},
@@ -140,13 +131,13 @@ grid_state: dict[str, Any] = {
         "points": [],
         "source": "Ellevio / Vattenfall / E.ON",
     },
-    "interconnectors_mw": {
-        "NO": None,
-        "FI": None,
-        "DK": None,
-        "DE": None,
-        "PL": None,
-        "LT": None,
+    "interconnectors_mw": dict.fromkeys(EIC_NEIGHBORS),
+    "interconnectors_quality": {
+        country: {
+            "source": "ENTSO-E A11", "status": "missing", "timestamp_utc": None,
+            "interval_end_utc": None, "age_seconds": None, "fetched_at_utc": None,
+            "last_fetch_ok": None, "note": "Inväntar första svar",
+        } for country in EIC_NEIGHBORS
     },
     "areas": {
         "SE1": {"production_mw": None, "consumption_mw": None, "balance_mw": None, "price_ore_kwh": None, "outages_households": None},
@@ -161,6 +152,9 @@ grid_state: dict[str, Any] = {
         "timestamp_utc": None,
     },
     "data_quality": {
+        "Forsmark": {"source": "Vattenfall"},
+        "Ringhals": {"source": "Vattenfall"},
+        "Oskarshamn": {"source": "OKG", "note": "Ingen tidsstämplad källa ansluten"},
         "production": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "ENTSO-E A75", "note": "Inväntar första svar"},
         "consumption": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "ENTSO-E A65", "note": "Inväntar första svar"},
         "interconnectors": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "ENTSO-E A11", "note": "Inväntar första svar"},
@@ -186,316 +180,324 @@ grid_state: dict[str, Any] = {
 }
 
 
+UTC = timezone.utc
+STOCKHOLM = ZoneInfo("Europe/Stockholm")
+MAX_AGE = {
+    "production": 3600, "consumption": 3600, "interconnectors": 3600,
+    "prices": 1800, "frequency": 180, "outages": 1800, "weather": 5400,
+    "Forsmark": 1800, "Ringhals": 1800, "Oskarshamn": 1800,
+}
+CORE = ("production", "consumption", "interconnectors")
+Interval = tuple[datetime, datetime]
+Series = dict[Interval, float]
+_load_history: dict[str, Series] = {}
+_price_history: dict[str, Series] = {}
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _utc(value: str) -> datetime:
+    dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        raise ValueError("Tidszon saknas")
+    return dt.astimezone(UTC)
+
+
+def _number(value: Any) -> float:
+    if isinstance(value, bool):
+        raise ValueError("Ogiltigt tal")
+    n = float(value)
+    if not math.isfinite(n):
+        raise ValueError("Ogiltigt tal")
+    return n
+
+
+def _success(key: str, stamp: datetime, note: str, end: datetime | None = None) -> None:
+    grid_state["data_quality"][key].update(
+        timestamp_utc=stamp.isoformat(), interval_end_utc=end.isoformat() if end else None,
+        fetched_at_utc=_now().isoformat(), last_fetch_ok=True, note=note,
+    )
+
+
+def _failed(key: str, note: str) -> None:
+    # Behåll tidigare värden och källtider, men dölj aldrig hämtningsfelet.
+    grid_state["data_quality"][key].update(last_fetch_ok=False, note=note)
+    if key == "interconnectors":
+        for q in grid_state["interconnectors_quality"].values():
+            q.update(last_fetch_ok=False, note=note)
+
+
+def _period(key: str) -> tuple[str | None, str | None]:
+    q = grid_state["data_quality"][key]
+    return q.get("timestamp_utc"), q.get("interval_end_utc")
+
+
+def _age_quality(q: dict, now: datetime, limit: int, price: bool = False) -> None:
+    start, end = q.get("timestamp_utc"), q.get("interval_end_utc")
+    age = round((now - _utc(start)).total_seconds(), 1) if start else None
+    q.update(timestamp_utc=start, age_seconds=age, status="missing")
+    if age is not None:
+        current = (now < _utc(end)) if price and end else age <= limit
+        q["status"] = "live" if q.get("last_fetch_ok") and age >= 0 and current else "delayed"
+
+
+def _flow_summary(now: datetime) -> float | None:
+    countries = grid_state["interconnectors_quality"]
+    flows = grid_state["interconnectors_mw"]
+    for q in countries.values():
+        _age_quality(q, now, MAX_AGE["interconnectors"])
+    periods = {(q["timestamp_utc"], q["interval_end_utc"]) for q in countries.values()}
+    available = [c for c in EIC_NEIGHBORS if flows[c] is not None and countries[c]["status"] != "missing"]
+    synced = len(available) == len(EIC_NEIGHBORS) and len(periods) == 1
+    start, end = next(iter(periods)) if synced else (None, None)
+    failed = [c for c, q in countries.items() if q["last_fetch_ok"] is False]
+    live = sum(q["status"] == "live" for q in countries.values())
+    if not available:
+        status = "missing"
+    elif not synced:
+        status = "partial"
+    else:
+        status = "live" if live == len(countries) else "delayed"
+    note = f"A11, {live}/{len(countries)} länder aktuella"
+    if available and not synced:
+        note += ", ofullständiga eller olika mätperioder"
+    if failed:
+        note += ", hämtningsfel för " + ", ".join(failed)
+    grid_state["data_quality"]["interconnectors"].update(
+        status=status, timestamp_utc=start, interval_end_utc=end,
+        age_seconds=round((now - _utc(start)).total_seconds(), 1) if start else None,
+        last_fetch_ok=all(q["last_fetch_ok"] for q in countries.values()), note=note,
+        fetched_at_utc=min(q["fetched_at_utc"] for q in countries.values()) if synced else None,
+    )
+    grid_state["sources"]["entsoe_crossborder_status"] = note
+    grid_state["diagnostics"]["entsoe_a11_last_error"] = (
+        f"{failed[0]}: {countries[failed[0]]['note']}" if failed else None
+    )
+    return round(sum(flows.values()), 1) if status == "live" else None
+
+
 def _update_quality_metadata() -> None:
-    """Uppdaterar ålder och status (live / delayed / missing) för varje datamängd."""
-    now_mono = time.monotonic()
-    # ENTSO-E har ~15-60 min naturlig fördröjning, så vi tillåter längre fönster innan den klassas som delayed
-    max_live_age = {
-        "production": 3600.0,
-        "consumption": 3600.0,
-        "interconnectors": 3600.0,
-        "prices": 1800.0,
-        "frequency": 180.0,
-        "outages": 1800.0,
-        "weather": 3600.0,
-    }
-    for key, max_age in max_live_age.items():
-        last_m = _last_success_mono.get(key, 0.0)
-        if last_m <= 0.0:
-            grid_state["data_quality"][key]["status"] = "missing"
-            grid_state["data_quality"][key]["age_seconds"] = None
-        else:
-            age = round(now_mono - last_m, 1)
-            grid_state["data_quality"][key]["age_seconds"] = age
-            grid_state["data_quality"][key]["timestamp_utc"] = _last_data_ts.get(key)
-            grid_state["data_quality"][key]["status"] = "live" if age <= max_age else "delayed"
+    now = _now()
+    quality = grid_state["data_quality"]
+    for key, limit in MAX_AGE.items():
+        if key != "interconnectors":
+            _age_quality(quality[key], now, limit, price=key == "prices")
 
-    # Rimlighetskontroll: Utlandsförbindelsernas summa vs. nettoexport
-    net_exp = grid_state.get("net_export_mw")
-    inter = grid_state.get("interconnectors_mw") or {}
-    if isinstance(net_exp, (int, float)) and all(isinstance(v, (int, float)) for v in inter.values()):
-        inter_sum = round(sum(float(v) for v in inter.values()), 1)
-        diff = round(inter_sum - float(net_exp), 1)
-        tol = float(grid_state["exchange_balance_check"]["tolerance_mw"])
-        grid_state["exchange_balance_check"] = {
-            "interconnectors_sum_mw": inter_sum,
-            "net_export_mw": round(float(net_exp), 1),
-            "diff_mw": diff,
-            "ok": abs(diff) <= tol,
-            "tolerance_mw": tol,
-        }
+    # Differenser mellan olika mätperioder saknar mening.
+    total = _flow_summary(now)
+    aligned = (_period("production") == _period("consumption") == _period("interconnectors")
+               and all(quality[k]["status"] == "live" for k in CORE))
+    check = grid_state["exchange_balance_check"]
+    net = grid_state["net_export_mw"]
+    diff = round(total - net, 1) if aligned and total is not None and net is not None else None
+    check.update(interconnectors_sum_mw=total, net_export_mw=net, diff_mw=diff,
+                 ok=None if diff is None else abs(diff) <= check["tolerance_mw"])
+    states = [quality[k]["status"] for k in CORE]
+    if all(s == "live" for s in states) and check["ok"] is True:
+        status = "live"
+    elif all(s == "missing" for s in states):
+        status = "missing"
+    elif "missing" not in states and "partial" not in states and "delayed" in states:
+        status = "delayed"
+    else:
+        status = "partial"
+    grid_state.update(status=status, updated_at_utc=now.isoformat())
 
 
-def _safe_entsoe_error_msg(doc_type: str, zone_or_pair: str, exc: Exception | None, status_code: int | None, elapsed_ms: float) -> str:
-    """Skapar en säker loggsträng utan att någonsin exponera API-nyckeln."""
-    if exc is not None:
-        return f"{doc_type} {zone_or_pair} {type(exc).__name__} ({elapsed_ms:.0f} ms): {str(exc)[:120]}"
-    return f"{doc_type} {zone_or_pair} HTTP {status_code} ({elapsed_ms:.0f} ms)"
+_update_quality_metadata()
+
+
+# HTTPX loggar normalt hela GET-adressen vid INFO. ENTSO-E skickar nyckeln i URL:en.
+class _HideToken(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if "securitytoken" in record.getMessage().lower():
+            record.msg, record.args = "ENTSO-E HTTP-anrop (URL dold)", ()
+        return True
+
+
+for _name in ("httpx", "httpcore.http11", "httpcore.http2"):
+    logging.getLogger(_name).addFilter(_HideToken())
+
+
+def _safe_entsoe_error_msg(doc_type: str, zone_or_pair: str, exc: Exception | None,
+                           status_code: int | None, elapsed_ms: float) -> str:
+    # Feltext och svarskropp kan innehålla en URL med securityToken.
+    reason = type(exc).__name__ if exc is not None else f"HTTP {status_code}"
+    return f"{doc_type} {zone_or_pair} {reason} ({elapsed_ms:.0f} ms)"
+
+
+class NoData(ValueError):
+    """Ett giltigt svar saknar användbara mätpunkter."""
+
+
+def _parse_series(xml: bytes, kind: str, now: datetime) -> dict[str, Series]:
+    """Läs UTC-intervall. A03 gäller fram till nästa ändringspunkt, A01 bara en period."""
+    root = ET.fromstring(xml)
+    for el in root.iter():
+        el.tag = el.tag.rsplit("}", 1)[-1]
+    result: dict[str, Series] = {}
+    for ts in root.iter("TimeSeries"):
+        psr = "value"
+        if kind == "A75":
+            if ts.find("outBiddingZone_Domain.mRID") is not None and ts.find("inBiddingZone_Domain.mRID") is None:
+                continue  # Exempelvis förbrukning vid pumpning
+            psr = (ts.findtext(".//psrType") or "").strip()
+            if not psr:
+                raise ValueError("Kraftslag saknas")
+        curve = ts.findtext("curveType", "A01")
+        if curve not in ("A01", "A03"):
+            raise ValueError("Okänd kurvtyp")
+        for period in ts.findall("Period"):
+            start = _utc(period.findtext("timeInterval/start", ""))
+            end = _utc(period.findtext("timeInterval/end", ""))
+            mins = {"PT15M": 15, "PT30M": 30, "PT60M": 60, "PT1H": 60}.get(period.findtext("resolution"))
+            if not mins or not start < end <= start + timedelta(days=3):
+                raise ValueError("Okänd upplösning eller period")
+            step = timedelta(minutes=mins)
+            size, remainder = divmod(end - start, step)
+            if remainder:
+                raise ValueError("Ofullständig period")
+            points: dict[int, float | None] = {}
+            for point in period.findall("Point"):
+                pos = int(point.findtext("position", "0"))
+                if not 1 <= pos <= size or pos in points:
+                    raise ValueError("Ogiltig position")
+                quantity = point.findtext("quantity")
+                points[pos] = _number(quantity) if quantity else None
+            value = None
+            series = result.setdefault(psr, {})
+            for pos in range(1, size + 1):
+                if pos in points or curve != "A03":
+                    value = points.get(pos)
+                stop = start + step * pos
+                if value is None or stop > now:
+                    continue
+                interval = (stop - step, stop)
+                if value < 0 or (interval in series and series[interval] != value):
+                    raise ValueError("Motstridiga mätpunkter")
+                series[interval] = value
+    if not result or not all(result.values()):
+        raise NoData
+    return result
+
+
+async def _entsoe(client: httpx.AsyncClient, sem: asyncio.Semaphore, kind: str,
+                  label: str, now: datetime, errors: list[str], **domains: str) -> dict[str, Series]:
+    params = dict(securityToken=ENTSOE_API_KEY, documentType=kind,
+                  periodStart=(now - timedelta(hours=26)).strftime("%Y%m%d%H00"),
+                  periodEnd=(now + timedelta(hours=1)).strftime("%Y%m%d%H00"), **domains)
+    if kind != "A11":
+        params["processType"] = "A16"
+    async with sem:
+        t0 = time.monotonic()
+        code = None
+        try:
+            resp = await client.get(ENTSOE_API_URL, params=params, timeout=25.0)
+            code = resp.status_code
+            if code == 200:
+                return _parse_series(resp.content, kind, now)
+            exc = None
+        except Exception as error:
+            exc = error
+        msg = _safe_entsoe_error_msg(kind, label, exc, code, 1000 * (time.monotonic() - t0))
+        errors.append(msg)
+        logger.warning("ENTSO-E %s", msg)
+        return {}
+
+
+def _common(series: list[Series]) -> set[Interval]:
+    return set.intersection(*(set(s) for s in series)) if series else set()
+
+
+def _accept(key: str, interval: Interval | None, errors: list[str], doc: str) -> bool:
+    previous = _period(key)[0]
+    if not interval and not errors:
+        errors.append(f"{doc} saknar gemensamt avslutat intervall")
+    if interval and previous and interval[0] < _utc(previous):
+        errors.append(f"{doc} gav äldre data än senast sparat")
+    grid_state["diagnostics"][f"entsoe_{doc.lower()}_last_error"] = errors[0] if errors else None
+    if errors:
+        _failed(key, errors[0])
+        return False
+    return True
 
 
 async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: datetime) -> bool:
-    """
-    Hämtar verklig produktion per kraftslag (DocumentType A75) och verklig förbrukning (A65)
-    för samtliga fyra svenska elområden (SE1–SE4) från ENTSO-E Transparency API.
-    Ingen reservmodell/hårdkodade siffror används vid fel.
-    """
+    """Publicera varje nationell serie först när samtliga elområden har samma intervall."""
+    now = now_se.astimezone(UTC)
+    sem = asyncio.Semaphore(4)
+    gen_errors: list[str] = []
+    load_errors: list[str] = []
     if not ENTSOE_API_KEY:
-        msg = "ENTSOE_API_KEY saknas i miljövariabler"
+        msg = "ENTSOE_API_KEY saknas"
+        for key in ("production", "consumption"):
+            _failed(key, msg)
         grid_state["sources"]["entsoe_status"] = msg
-        grid_state["data_quality"]["production"]["note"] = msg
-        grid_state["data_quality"]["consumption"]["note"] = msg
         return False
 
-    now_utc = datetime.now(timezone.utc)
-    start_str = (now_utc - timedelta(hours=12)).strftime("%Y%m%d%H00")
-    end_str = (now_utc + timedelta(hours=1)).strftime("%Y%m%d%H00")
+    async def zone_data(zone: str, eic: str):
+        gen = await _entsoe(client, sem, "A75", zone, now, gen_errors, in_Domain=eic)
+        load = await _entsoe(client, sem, "A65", zone, now, load_errors, outBiddingZone_Domain=eic)
+        return zone, gen, load.get("value", {})
 
-    prod_totals = {"hydro": 0.0, "nuclear": 0.0, "wind": 0.0, "thermal": 0.0, "solar": 0.0, "other": 0.0}
-    areas_data: dict[str, dict[str, Any]] = {
-        z: {
-            "production_mw": None,
-            "consumption_mw": None,
-            "balance_mw": None,
-            "price_ore_kwh": grid_state["areas"][z]["price_ore_kwh"],
-            "outages_households": grid_state["areas"][z]["outages_households"],
-        }
-        for z in ("SE1", "SE2", "SE3", "SE4")
-    }
-    entsoe_sem = asyncio.Semaphore(2)
-    a75_errors: list[str] = []
-    a65_errors: list[str] = []
-
-    def _parse_entsoe_series_by_time(xml_text: str) -> dict[datetime, float]:
-        by_time: dict[datetime, float] = {}
-        root = ET.fromstring(xml_text)
-        for ts in root.iter():
-            if not ts.tag.endswith("TimeSeries"):
-                continue
-            for period in ts.iter():
-                if not period.tag.endswith("Period"):
-                    continue
-                start_dt: datetime | None = None
-                step_mins = 15
-                points: list[tuple[int, float]] = []
-                for el in period.iter():
-                    if el.tag.endswith("start") and el.text:
-                        start_dt = datetime.fromisoformat(el.text.strip().replace("Z", "+00:00"))
-                    elif el.tag.endswith("resolution") and el.text:
-                        res_str = el.text.strip()
-                        step_mins = 60 if res_str == "PT60M" else (30 if res_str == "PT30M" else 15)
-                    elif el.tag.endswith("Point"):
-                        pos_val = 1
-                        qty_val: float | None = None
-                        for p_el in el:
-                            if p_el.tag.endswith("position") and p_el.text:
-                                pos_val = int(p_el.text.strip())
-                            elif p_el.tag.endswith("quantity") and p_el.text:
-                                qty_val = float(p_el.text.strip())
-                        if qty_val is not None:
-                            points.append((pos_val, max(0.0, qty_val)))
-                if start_dt is not None:
-                    for pos_val, qty_val in points:
-                        pt_dt = start_dt + timedelta(minutes=(pos_val - 1) * step_mins)
-                        by_time[pt_dt] = by_time.get(pt_dt, 0.0) + qty_val
-        return by_time
-
-    async def _fetch_zone_data(zone: str, eic: str) -> tuple[str, dict[str, float] | None, float | None, datetime | None]:
-        z_prod: dict[str, float] | None = None
-        z_load: float | None = None
-        prod_by_psr_time: dict[str, dict[datetime, float]] = {k: {} for k in prod_totals}
-        load_by_time: dict[datetime, float] = {}
-        latest_pt_dt: datetime | None = None
-
-        # A75: Actual Generation per Type
-        t0 = time.monotonic()
-        try:
-            async with entsoe_sem:
-                r_gen = await client.get(
-                    ENTSOE_API_URL,
-                    params={
-                        "securityToken": ENTSOE_API_KEY,
-                        "documentType": "A75",
-                        "processType": "A16",
-                        "in_Domain": eic,
-                        "periodStart": start_str,
-                        "periodEnd": end_str,
-                    },
-                    timeout=45.0,
-                )
-            elapsed_ms = (time.monotonic() - t0) * 1000.0
-            if r_gen.status_code != 200:
-                err = _safe_entsoe_error_msg("A75", zone, None, r_gen.status_code, elapsed_ms)
-                a75_errors.append(err)
-                logger.warning("ENTSO-E %s", err)
-            elif "<TimeSeries>" not in r_gen.text:
-                m_reason = re.search(r"<text>(.*?)</text>", r_gen.text)
-                reason = m_reason.group(1) if m_reason else "Inget TimeSeries i XML"
-                err = f"A75 {zone} ({elapsed_ms:.0f} ms): {reason}"
-                a75_errors.append(err)
-                logger.warning("ENTSO-E %s", err)
-            else:
-                root = ET.fromstring(r_gen.text)
-                for ts in root.iter():
-                    if not ts.tag.endswith("TimeSeries"):
-                        continue
-                    has_out_domain = any(el.tag.endswith("outBiddingZone_Domain.mRID") for el in ts.iter())
-                    has_in_domain = any(el.tag.endswith("inBiddingZone_Domain.mRID") for el in ts.iter())
-                    if has_out_domain and not has_in_domain:
-                        continue
-                    psr_type = ""
-                    for el in ts.iter():
-                        if el.tag.endswith("psrType") and el.text:
-                            psr_type = el.text.strip()
-                            break
-                    cat = ENTSOE_PSR_MAP.get(psr_type, "other")
-                    ts_xml = ET.tostring(ts, encoding="unicode")
-                    series_map = _parse_entsoe_series_by_time(f"<Root>{ts_xml}</Root>")
-                    for dt_pt, mw_val in series_map.items():
-                        prod_by_psr_time[cat][dt_pt] = prod_by_psr_time[cat].get(dt_pt, 0.0) + mw_val
-        except Exception as exc:
-            elapsed_ms = (time.monotonic() - t0) * 1000.0
-            err = _safe_entsoe_error_msg("A75", zone, exc, None, elapsed_ms)
-            a75_errors.append(err)
-            logger.warning("ENTSO-E %s", err)
-
-        # A65: Actual Total Load
-        t0 = time.monotonic()
-        try:
-            async with entsoe_sem:
-                r_load = await client.get(
-                    ENTSOE_API_URL,
-                    params={
-                        "securityToken": ENTSOE_API_KEY,
-                        "documentType": "A65",
-                        "processType": "A16",
-                        "outBiddingZone_Domain": eic,
-                        "periodStart": start_str,
-                        "periodEnd": end_str,
-                    },
-                    timeout=45.0,
-                )
-            elapsed_ms = (time.monotonic() - t0) * 1000.0
-            if r_load.status_code != 200:
-                err = _safe_entsoe_error_msg("A65", zone, None, r_load.status_code, elapsed_ms)
-                a65_errors.append(err)
-                logger.warning("ENTSO-E %s", err)
-            elif "<TimeSeries>" in r_load.text:
-                load_by_time = _parse_entsoe_series_by_time(r_load.text)
-        except Exception as exc:
-            elapsed_ms = (time.monotonic() - t0) * 1000.0
-            err = _safe_entsoe_error_msg("A65", zone, exc, None, elapsed_ms)
-            a65_errors.append(err)
-            logger.warning("ENTSO-E %s", err)
-
-        all_prod_times = sorted({dt for m in prod_by_psr_time.values() for dt in m.keys()})
-        common_times = [dt for dt in all_prod_times if dt in load_by_time]
-        target_dt = common_times[-1] if common_times else (all_prod_times[-1] if all_prod_times else None)
-
-        if target_dt is not None:
-            latest_pt_dt = target_dt
-            z_prod = {k: 0.0 for k in prod_totals}
-            for cat in z_prod:
-                if target_dt in prod_by_psr_time[cat]:
-                    z_prod[cat] = prod_by_psr_time[cat][target_dt]
-                elif prod_by_psr_time[cat]:
-                    z_prod[cat] = prod_by_psr_time[cat][max(prod_by_psr_time[cat].keys())]
-            if target_dt in load_by_time:
-                z_load = load_by_time[target_dt]
-            elif load_by_time:
-                z_load = load_by_time[max(load_by_time.keys())]
-        elif load_by_time:
-            latest_pt_dt = max(load_by_time.keys())
-            z_load = load_by_time[latest_pt_dt]
-
-        return zone, z_prod, z_load, latest_pt_dt
-
-    results = await asyncio.gather(*[_fetch_zone_data(z, eic) for z, eic in EIC_ZONES.items()])
-
-    grid_state["diagnostics"]["entsoe_a75_last_error"] = a75_errors[0] if a75_errors else None
-    grid_state["diagnostics"]["entsoe_a65_last_error"] = a65_errors[0] if a65_errors else None
-
-    prod_zones_ok = 0
-    load_zones_ok = 0
-    latest_data_dt: datetime | None = None
-
-    for zone, z_prod, z_load, pt_dt in results:
-        if pt_dt is not None and (latest_data_dt is None or pt_dt > latest_data_dt):
-            latest_data_dt = pt_dt
-        if z_prod is not None:
-            prod_zones_ok += 1
-            for k, v in z_prod.items():
-                prod_totals[k] += v
-            z_prod_sum = round(sum(z_prod.values()), 1)
-            areas_data[zone]["production_mw"] = z_prod_sum
-        if z_load is not None:
-            load_zones_ok += 1
-            areas_data[zone]["consumption_mw"] = round(z_load, 1)
-        if areas_data[zone]["production_mw"] is not None and areas_data[zone]["consumption_mw"] is not None:
-            areas_data[zone]["balance_mw"] = round(
-                areas_data[zone]["production_mw"] - areas_data[zone]["consumption_mw"], 1
-            )
-
-    now_mono = time.monotonic()
-    ts_iso = latest_data_dt.astimezone(timezone.utc).isoformat() if latest_data_dt else now_se.astimezone(timezone.utc).isoformat()
-
-    if prod_zones_ok == 4:
-        total_prod = round(sum(prod_totals.values()), 1)
-        grid_state["production_mw"] = {
-            **{k: round(v, 1) for k, v in prod_totals.items()},
-            "total": total_prod,
-        }
-        _last_success_mono["production"] = now_mono
-        _last_data_ts["production"] = ts_iso
-        grid_state["data_quality"]["production"]["note"] = "Verifierad ENTSO-E A75 (SE1–SE4)"
-
-        co2_grams = (
-            prod_totals["hydro"] * 4.0
-            + prod_totals["nuclear"] * 6.0
-            + prod_totals["wind"] * 11.0
-            + prod_totals["solar"] * 40.0
-            + prod_totals["thermal"] * 280.0
-            + prod_totals["other"] * 120.0
-        )
-        grid_state["carbon_intensity_gco2_kwh"] = round(co2_grams / total_prod, 1) if total_prod > 0 else None
-    elif a75_errors:
-        grid_state["data_quality"]["production"]["note"] = a75_errors[0]
-
-    if load_zones_ok == 4:
-        total_cons = round(sum(float(a["consumption_mw"]) for a in areas_data.values()), 1)
-        grid_state["consumption_mw"]["total"] = total_cons
-        _last_success_mono["consumption"] = now_mono
-        _last_data_ts["consumption"] = ts_iso
-        grid_state["data_quality"]["consumption"]["note"] = "Verifierad ENTSO-E A65 (SE1–SE4)"
-    elif a65_errors:
-        grid_state["data_quality"]["consumption"]["note"] = a65_errors[0]
-
-    if prod_zones_ok == 4 and load_zones_ok == 4:
-        grid_state["net_export_mw"] = round(
-            float(grid_state["production_mw"]["total"]) - float(grid_state["consumption_mw"]["total"]), 1
-        )
-        grid_state["areas"] = areas_data
-        grid_state["svk_timestamp"] = (
-            latest_data_dt.astimezone(ZoneInfo("Europe/Stockholm")).strftime("%Y-%m-%d %H:%M") + " (ENTSO-E)"
-            if latest_data_dt
-            else now_se.strftime("%Y-%m-%d %H:%M") + " (ENTSO-E)"
-        )
-        grid_state["sources"]["entsoe_status"] = "Live (A75 + A65 SE1–SE4)"
-        logger.info(
-            "ENTSO-E SE1-SE4 uppdaterad: Prod=%.0f MW, Förbr=%.0f MW, Netto=%+.0f MW",
-            grid_state["production_mw"]["total"],
-            grid_state["consumption_mw"]["total"],
-            grid_state["net_export_mw"],
-        )
-        return True
-
-    grid_state["sources"]["entsoe_status"] = (
-        a75_errors[0] if a75_errors else (a65_errors[0] if a65_errors else "Ofullständig ENTSO-E-data")
-    )
-    return False
+    results = await asyncio.gather(*(zone_data(z, e) for z, e in EIC_ZONES.items()))
+    production = {z: gen for z, gen, _ in results}
+    loads = {z: load for z, _, load in results}
+    gen_times = _common([s for gen in production.values() for s in gen.values()]) if not gen_errors else set()
+    load_times = _common(list(loads.values()))
+    common = max(gen_times & load_times, default=None)
+    # Undvik att rulla tillbaka en serie om den andra källan ligger efter.
+    if common and any(_period(k)[0] and _utc(_period(k)[0]) > common[0] for k in CORE[:2]):
+        common = None
+    g = common or max(gen_times, default=None)
+    l = common or max(load_times, default=None)
+    gen_ok = _accept("production", g, gen_errors, "A75")
+    load_ok = _accept("consumption", l, load_errors, "A65")
+    areas = grid_state["areas"]
+    if gen_ok and g:
+        totals: dict[str, float] = {}
+        fossil_free = 0.0
+        for z, series in production.items():
+            areas[z]["production_mw"] = round(sum(s[g] for s in series.values()), 1)
+            for psr, data in series.items():
+                cat = ENTSOE_PSR_MAP.get(psr, "other")
+                totals[cat] = totals.get(cat, 0.0) + data[g]
+                if psr in {"B01", "B09", "B10", "B11", "B12", "B13", "B14", "B15", "B16", "B18", "B19"}:
+                    fossil_free += data[g]
+        total = sum(totals.values())
+        factors = {"hydro": 4, "nuclear": 6, "wind": 11, "solar": 40, "thermal": 280, "other": 120}
+        out = {k: round(totals[k], 1) if k in totals else None for k in factors}
+        grid_state["production_mw"] = dict(out, total=round(total, 1))
+        grid_state["fossil_free_min_pct"] = round(100 * fossil_free / total, 1) if total else None
+        grams = sum(mw * factors[k] for k, mw in totals.items())
+        grid_state["carbon_intensity_gco2_kwh"] = round(grams / total, 1) if total else None
+        _success("production", g[0], "A75 SE1–SE4, summa av rapporterade kraftslag", g[1])
+    if load_ok and l:
+        for z, data in loads.items():
+            areas[z]["consumption_mw"] = round(data[l], 1)
+        grid_state["consumption_mw"]["total"] = round(sum(data[l] for data in loads.values()), 1)
+        _load_history.update(loads)
+        _success("consumption", l[0], "A65 SE1–SE4", l[1])
+        _update_cost(now)
+    aligned = _period("production") == _period("consumption") and _period("production")[0] is not None
+    for area in areas.values():
+        area["balance_mw"] = round(area["production_mw"] - area["consumption_mw"], 1) if aligned else None
+    grid_state["net_export_mw"] = (round(grid_state["production_mw"]["total"] -
+                                        grid_state["consumption_mw"]["total"], 1) if aligned else None)
+    # Äldre klienter läser detta fältnamn.
+    grid_state["svk_timestamp"] = (_utc(_period("production")[0]).astimezone(STOCKHOLM)
+                                   .strftime("%Y-%m-%d %H:%M (ENTSO-E)") if aligned else None)
+    ok = gen_ok and load_ok and aligned
+    grid_state["sources"]["entsoe_status"] = ("A75 + A65 SE1–SE4" if ok else
+        "; ".join(gen_errors + load_errors) or "Olika perioder för A75 och A65")
+    return ok
 
 
 async def fetch_fingrid_frequency(client: httpx.AsyncClient) -> bool:
     """Hämtar exakt systemfrekvens (Hz) för det nordiska synkronområdet från Fingrid."""
+    _failed("frequency", "Fingrid saknar aktuellt mätvärde")
     if not FINGRID_API_KEY:
         grid_state["data_quality"]["frequency"]["note"] = "FINGRID_API_KEY saknas"
         return False
@@ -515,46 +517,63 @@ async def fetch_fingrid_frequency(client: httpx.AsyncClient) -> bool:
         body = resp.json()
         records = body.get("data") if isinstance(body, dict) else body
         if records and isinstance(records, list):
-            latest = records[0]
-            hz = float(latest.get("value", 50.0))
-            ts = latest.get("startTime") or latest.get("endTime")
+            now = _now()
+            samples = {}
+            for row in records:
+                try:
+                    stamp = _utc(row.get("startTime") or row.get("endTime"))
+                    if stamp <= now:
+                        samples[stamp] = _number(row["value"])
+                except (KeyError, AttributeError, ValueError, TypeError):
+                    continue
+            if not samples:
+                return False
+            latest = max(samples)
+            if _period("frequency")[0] and latest < _utc(_period("frequency")[0]):
+                return False
+            hz, ts = samples[latest], latest.isoformat()
             grid_state["frequency"] = {
                 "hz": round(hz, 3),
                 "deviation_mhz": round((hz - 50.0) * 1000.0, 1),
                 "source": "Fingrid Open Data (Dataset 177)",
                 "timestamp_utc": ts,
             }
-            _last_success_mono["frequency"] = time.monotonic()
-            _last_data_ts["frequency"] = str(ts) if ts else datetime.now(timezone.utc).isoformat()
-            grid_state["data_quality"]["frequency"]["note"] = "Verifierad realtidsfrekvens"
+            _success("frequency", latest, "Fingrid 177")
             return True
         return False
     except Exception as exc:
         msg = f"Fingrid {type(exc).__name__}"
         grid_state["data_quality"]["frequency"]["note"] = msg
-        logger.error("Fel vid hämtning från Fingrid API: %s", exc)
+        logger.error("Fel vid hämtning från Fingrid API: %s", msg)
         return False
 
 
 async def fetch_smhi_weather(client: httpx.AsyncClient) -> None:
     """Hämtar temperaturer per elområde och aktiva vädervarningar från SMHI Öppna Data."""
     temps: dict[str, float] = {}
+    stamps = {}
     for zone, (station_id, _city) in SMHI_STATIONS.items():
         try:
             r = await client.get(SMHI_METOBS_TEMP_URL.format(station=station_id), timeout=8.0)
             if r.status_code == 200:
                 vals = r.json().get("value") or []
                 if vals:
-                    temps[zone] = round(float(vals[-1]["value"]), 1)
+                    last = max(vals, key=lambda x: x["date"])
+                    stamp = datetime.fromtimestamp(last["date"] / 1000, UTC)
+                    if stamp <= _now():
+                        temps[zone] = round(_number(last["value"]), 1)
+                        stamps[zone] = stamp
         except Exception:
             continue
 
-    if temps:
-        grid_state["weather"]["temperatures_c"].update(temps)
-        _last_success_mono["weather"] = time.monotonic()
-        _last_data_ts["weather"] = datetime.now(timezone.utc).isoformat()
-        grid_state["data_quality"]["weather"]["note"] = f"Live ({len(temps)}/4 stationer)"
+    if len(temps) == len(SMHI_STATIONS):
+        grid_state["weather"]["temperatures_c"] = temps
+        grid_state["weather"]["timestamps_utc"] = {z: t.isoformat() for z, t in stamps.items()}
+        _success("weather", min(stamps.values()), "Temperatur, äldsta observationen")
+    else:
+        _failed("weather", f"Temperaturer från {len(temps)}/4 stationer")
 
+    grid_state["weather"]["warnings_fetch_ok"] = False
     try:
         rw = await client.get(SMHI_WARNINGS_URL, timeout=10.0)
         if rw.status_code == 200:
@@ -564,7 +583,7 @@ async def fetch_smhi_weather(client: httpx.AsyncClient) -> None:
             for w in items[:8]:
                 event_sv = (w.get("event") or {}).get("sv") or w.get("headline") or "Vädervarning"
                 areas = w.get("warningAreas") or []
-                sev_level = "Gul"
+                sev_level = "Okänd"
                 area_names: list[str] = []
                 for a in areas:
                     lvl = ((a.get("warningLevel") or {}).get("sv") or "").strip()
@@ -579,156 +598,107 @@ async def fetch_smhi_weather(client: httpx.AsyncClient) -> None:
                     "severity": sev_level,
                     "areas": ", ".join(area_names[:3]) if area_names else "Sverige",
                 })
-            grid_state["weather"]["warnings"] = parsed_warnings
+            grid_state["weather"].update(warnings=parsed_warnings, warnings_fetch_ok=True,
+                                         warnings_fetched_at_utc=_now().isoformat())
     except Exception as exc:
         logger.warning("Kunde inte hämta SMHI-varningar: %s", exc)
 
 
+def _update_cost(now: datetime) -> None:
+    """Integrera MW × timmar × områdespris, endast för komplett historik från midnatt."""
+    grid_state.update(cost_since_midnight_msek=None, cost_until_utc=None)
+    if not _load_history or not _price_history:
+        return
+    start = now.astimezone(STOCKHOLM).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+    end = min(max(b for _, b in s) for s in _load_history.values())
+    if not start < end <= now:
+        return
+    cost = 0.0
+    for z in EIC_ZONES:
+        cursor = start
+        # Intervallen kan ha olika upplösning, särskilt vid historiska timpriser.
+        loads = sorted(_load_history[z].items())
+        prices = sorted(_price_history[z].items())
+        while cursor < end:
+            load = [(b, v) for (a, b), v in loads if a <= cursor < b]
+            price = [(b, v) for (a, b), v in prices if a <= cursor < b]
+            if len(load) != 1 or len(price) != 1:
+                return
+            stop = min(end, load[0][0], price[0][0])
+            cost += load[0][1] * price[0][1] * (stop - cursor).total_seconds() / 3600 * 1e-5
+            cursor = stop
+    grid_state.update(cost_since_midnight_msek=round(cost, 2), cost_until_utc=end.isoformat())
+
+
 async def fetch_spot_prices(client: httpx.AsyncClient) -> bool:
-    """Hämtar aktuella kvarts-/timpriser i öre/kWh (exkl. moms), 72h historik samt morgondagens priser parallellt."""
-    now_se = datetime.now(ZoneInfo("Europe/Stockholm"))
-    target_days = [now_se - timedelta(days=d) for d in (3, 2, 1, 0)]
-    tomorrow_dt = now_se + timedelta(days=1)
+    now = _now()
+    today = now.astimezone(STOCKHOLM).date()
+    sem = asyncio.Semaphore(6)
 
-    zone_current_ore: dict[str, float] = {}
-    zone_day_slots: dict[str, list[dict[str, Any]]] = {z: [] for z in ("SE1", "SE2", "SE3", "SE4")}
-    zone_tomorrow_slots: dict[str, list[dict[str, Any]]] = {z: [] for z in ("SE1", "SE2", "SE3", "SE4")}
-    price_sem = asyncio.Semaphore(8)
-
-    async def _fetch_day(zone: str, day_dt: datetime, is_tomorrow: bool) -> tuple[str, bool, list[dict[str, Any]]]:
-        url = ELPRISJUSTNU_URL.format(
-            year=day_dt.strftime("%Y"),
-            month=day_dt.strftime("%m"),
-            day=day_dt.strftime("%d"),
-            zone=zone,
-        )
-        parsed_slots: list[dict[str, Any]] = []
+    async def day(zone, date):
+        url = ELPRISJUSTNU_URL.format(year=date.strftime("%Y"), month=date.strftime("%m"),
+                                      day=date.strftime("%d"), zone=zone)
+        slots: Series = {}
         try:
-            async with price_sem:
+            async with sem:
                 resp = await client.get(url, timeout=12.0)
-            if resp.status_code != 200:
-                return zone, is_tomorrow, parsed_slots
-            slots = resp.json()
-            if not isinstance(slots, list):
-                return zone, is_tomorrow, parsed_slots
+            if resp.status_code == 200:
+                for slot in resp.json():
+                    start, end = _utc(slot["time_start"]), _utc(slot["time_end"])
+                    if start < end <= start + timedelta(hours=1):
+                        slots[start, end] = _number(slot["SEK_per_kWh"]) * 100
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
+            slots.clear()
+        return zone, slots
 
-            for slot in slots:
-                start_raw = slot.get("time_start")
-                if not start_raw:
-                    continue
-                sek_kwh = float(slot.get("SEK_per_kWh", 0.0))
-                ore_kwh = round(sek_kwh * 100.0, 2)
-                dt_slot = datetime.fromisoformat(start_raw)
-                parsed_slots.append({"dt": dt_slot, "ore": ore_kwh})
-        except Exception as exc:
-            if not is_tomorrow:
-                logger.warning("Kunde inte hämta spotpris för %s (%s): %s", zone, day_dt.strftime("%Y-%m-%d"), exc)
-        return zone, is_tomorrow, parsed_slots
+    data = {z: {} for z in EIC_ZONES}
+    for zone, series in await asyncio.gather(*(day(z, today + timedelta(days=d))
+                                             for z in EIC_ZONES for d in range(-3, 2))):
+        data[zone].update(series)
+    common = sorted(_common(list(data.values())))
+    current = [i for i in common if i[0] <= now < i[1]]
+    if len(current) != 1:
+        _failed("prices", "Gemensamt aktuellt pris saknas för SE1–SE4")
+        return False
 
-    tasks = []
-    for zone in ("SE1", "SE2", "SE3", "SE4"):
-        for day_dt in target_days:
-            tasks.append(_fetch_day(zone, day_dt, False))
-        tasks.append(_fetch_day(zone, tomorrow_dt, True))
-
-    results = await asyncio.gather(*tasks)
-    for zone, is_tomorrow, parsed_slots in results:
-        if is_tomorrow:
-            zone_tomorrow_slots[zone].extend(parsed_slots)
-        else:
-            zone_day_slots[zone].extend(parsed_slots)
-
-    for zone in ("SE1", "SE2", "SE3", "SE4"):
-        today_slots = sorted(
-            [s for s in zone_day_slots[zone] if s["dt"].date() == now_se.date()],
-            key=lambda x: x["dt"],
-        )
-        if not today_slots:
-            continue
-        past_or_now = [s for s in today_slots if s["dt"] <= now_se]
-        if past_or_now:
-            zone_current_ore[zone] = past_or_now[-1]["ore"]
-        else:
-            same_hour = [s for s in today_slots if s["dt"].hour == now_se.hour]
-            zone_current_ore[zone] = same_hour[0]["ore"] if same_hour else today_slots[0]["ore"]
-
-    if zone_current_ore:
-        for z, ore in zone_current_ore.items():
-            grid_state["prices_ore_kwh"][z] = ore
-            if z in grid_state["areas"]:
-                grid_state["areas"][z]["price_ore_kwh"] = ore
-
-        avg_ore = round(sum(zone_current_ore.values()) / len(zone_current_ore), 1)
-        grid_state["prices_ore_kwh"]["average_sweden"] = avg_ore
-        _last_success_mono["prices"] = time.monotonic()
-        _last_data_ts["prices"] = now_se.astimezone(timezone.utc).isoformat()
-        grid_state["data_quality"]["prices"]["note"] = f"Live ({len(zone_current_ore)}/4 elområden)"
-
-        cutoff_start = now_se - timedelta(hours=72)
-        buckets: dict[str, list[float]] = {}
-        for z_slots in zone_day_slots.values():
-            for item in z_slots:
-                dt_item = item["dt"]
-                if cutoff_start <= dt_item <= now_se:
-                    key = dt_item.strftime("%Y-%m-%d %H:00")
-                    buckets.setdefault(key, []).append(item["ore"])
-
-        history_72h = [
-            {"timestamp": k, "label": k[11:13] + "h", "ore": round(sum(vals) / len(vals), 1)}
-            for k, vals in sorted(buckets.items())
-        ]
-        if history_72h:
-            grid_state["prices_ore_kwh"]["history_72h"] = history_72h[-72:]
-
-        current_hour_floor = now_se.replace(minute=0, second=0, microsecond=0)
-        future_buckets: dict[str, list[float]] = {}
-        for z in ("SE1", "SE2", "SE3", "SE4"):
-            for item in zone_day_slots[z] + zone_tomorrow_slots[z]:
-                dt_item = item["dt"]
-                if dt_item >= current_hour_floor:
-                    key = dt_item.strftime("%Y-%m-%d %H:%M")
-                    future_buckets.setdefault(key, []).append(item["ore"])
-
-        forecast_48h = []
-        for idx, (k, vals) in enumerate(sorted(future_buckets.items())[:48]):
-            is_tomorrow = k[:10] == tomorrow_dt.strftime("%Y-%m-%d")
-            forecast_48h.append({
-                "timestamp": k,
-                "hour": int(k[11:13]),
-                "label": k[11:16],
-                "day": "Imorgon" if is_tomorrow else "Idag",
-                "isCurrent": idx == 0,
-                "ore": round(sum(vals) / len(vals), 1),
+    slot = current[0]
+    prices = grid_state["prices_ore_kwh"]
+    for z, series in data.items():
+        prices[z] = grid_state["areas"][z]["price_ore_kwh"] = round(series[slot], 2)
+    hourly = {}
+    future = []
+    for interval in common:
+        start, stop = interval
+        avg = sum(s[interval] for s in data.values()) / len(data)
+        local = start.astimezone(STOCKHOLM)
+        if now - timedelta(hours=72) <= start <= now:
+            hour = start.replace(minute=0, second=0, microsecond=0)
+            hourly.setdefault(hour, []).append(avg)
+        if stop > now and start < now + timedelta(hours=48):
+            future.append({
+                "timestamp": local.strftime("%Y-%m-%d %H:%M"), "timestamp_utc": start.isoformat(),
+                "hour": local.hour, "label": local.strftime("%H:%M"),
+                "day": "Idag" if local.date() == today else "Imorgon",
+                "isCurrent": interval == slot, "ore": round(avg, 1),
             })
-        if forecast_48h:
-            grid_state["prices_ore_kwh"]["forecast_48h"] = forecast_48h
-            grid_state["prices_ore_kwh"]["tomorrow_available"] = any(x["day"] == "Imorgon" for x in forecast_48h)
-
-        # Beräkna kostnad sedan midnatt endast om faktisk förbrukning finns
-        total_cons_mw = grid_state["consumption_mw"].get("total")
-        if isinstance(total_cons_mw, (int, float)) and total_cons_mw > 0:
-            midnight_se = now_se.replace(hour=0, minute=0, second=0, microsecond=0)
-            today_buckets: dict[int, list[float]] = {}
-            for z_slots in zone_day_slots.values():
-                for item in z_slots:
-                    if midnight_se <= item["dt"] <= now_se:
-                        today_buckets.setdefault(item["dt"].hour, []).append(item["ore"])
-
-            cost_msek = 0.0
-            for h_idx, vals in sorted(today_buckets.items()):
-                avg_h_ore = sum(vals) / len(vals)
-                frac = (now_se.minute / 60.0) if h_idx == now_se.hour else 1.0
-                cost_msek += float(total_cons_mw) * frac * avg_h_ore * 1e-5
-            grid_state["cost_since_midnight_msek"] = round(cost_msek, 2)
-        return True
-    return False
+    prices["history_72h"] = [
+        {"timestamp": dt.astimezone(STOCKHOLM).strftime("%Y-%m-%d %H:00"), "timestamp_utc": dt.isoformat(),
+         "label": dt.astimezone(STOCKHOLM).strftime("%Hh"), "ore": round(sum(vals) / len(vals), 1)}
+        for dt, vals in hourly.items()
+    ][-72:]
+    prices.update(average_sweden=round(sum(s[slot] for s in data.values()) / len(data), 1),
+                  forecast_48h=future, tomorrow_available=any(r["day"] == "Imorgon" for r in future))
+    _price_history.update(data)
+    _update_cost(now)
+    _success("prices", slot[0], "Spotpris, oviktat medel för SE1–SE4", slot[1])
+    return True
 
 
 async def fetch_power_outages(client: httpx.AsyncClient) -> None:
     """Hämtar pågående strömavbrott (drabbade hushåll per elområde SE1-SE4)."""
     zone_outages = {"SE1": 0, "SE2": 0, "SE3": 0, "SE4": 0}
     outage_points: list[dict[str, Any]] = []
-    ok_sources = 0
+    received = []
 
     sources = [
         ("Ellevio", "https://avbrott.ellevio.se/api/outages"),
@@ -742,42 +712,147 @@ async def fetch_power_outages(client: httpx.AsyncClient) -> None:
             if resp.status_code != 200:
                 continue
             data = resp.json()
-            ok_sources += 1
-            items = data if isinstance(data, list) else data.get("outages") or data.get("items") or []
+            items = data if isinstance(data, list) else data.get("outages", data.get("items"))
+            if not isinstance(items, list):
+                continue
+            points = []
             for idx, item in enumerate(items):
-                customers = int(
-                    item.get("affectedCustomers")
-                    or item.get("customersAffected")
-                    or item.get("customers")
-                    or 0
-                )
-                if customers <= 0:
+                count = next((item[k] for k in ("affectedCustomers", "customersAffected", "customers")
+                              if item.get(k) is not None), None)
+                customers = _number(count)
+                if customers < 0 or not customers.is_integer():
+                    raise ValueError
+                if customers == 0:
                     continue
-                lat = float(item.get("latitude") or item.get("lat") or 59.3)
-                lon = float(item.get("longitude") or item.get("lon") or 18.0)
-                if lat >= 64.5:
-                    z = "SE1"
-                elif lat >= 61.2:
-                    z = "SE2"
-                elif lat >= 57.1:
-                    z = "SE3"
-                else:
-                    z = "SE4"
-                zone_outages[z] += customers
-                muni = str(item.get("municipality") or item.get("area") or item.get("city") or z)
-                eta = str(item.get("estimatedRestorationTime") or item.get("eta") or "Pågår")
-                outage_points.append({
-                    "id": f"{op_name}-{idx}-{muni}",
-                    "operator": op_name,
-                    "zone": z,
-                    "municipality": muni,
-                    "households": customers,
-                    "eta": eta,
-                    "lat": round(lat, 4),
-                    "lon": round(lon, 4),
+                zone = item.get("biddingZone") or item.get("zone")
+                lat = item.get("latitude", item.get("lat"))
+                lon = item.get("longitude", item.get("lon"))
+                points.append({
+                    "id": f"{op_name}-{idx}", "operator": op_name,
+                    "zone": zone if zone in EIC_ZONES else None,
+                    "municipality": str(item.get("municipality") or item.get("city") or "Okänd"),
+                    "households": int(customers), "eta": str(item.get("estimatedRestorationTime") or "Okänd"),
+                    "lat": _number(lat) if lat is not None else None,
+                    "lon": _number(lon) if lon is not None else None,
                 })
-        except Exception:
+            received.append(op_name)
+            outage_points.extend(points)
+        except (httpx.HTTPError, AttributeError, KeyError, ValueError, TypeError):
             continue
+
+    if len(received) != len(sources):
+        _failed("outages", f"Endast {len(received)}/{len(sources)} användbara svar")
+        return
+    if all(p["zone"] for p in outage_points):
+        for point in outage_points:
+            zone_outages[point["zone"]] += point["households"]
+    else:
+        zone_outages = dict.fromkeys(EIC_ZONES)
+    for z, count in zone_outages.items():
+        grid_state["areas"][z]["outages_households"] = count
+    outage_points.sort(key=lambda x: x["households"], reverse=True)
+    grid_state["outages_households"] = {
+        **zone_outages, "total": sum(p["households"] for p in outage_points),
+        "points": [p for p in outage_points if p["lat"] is not None and p["lon"] is not None][:25],
+        "source": " / ".join(received), "coverage": "Rapporterade kunder hos tre nätbolag, ej rikstäckande",
+    }
+    _success("outages", _now(), "Hämtningstid, kundantal från tre nätbolag")
+
+
+async def fetch_entsoe_crossborder(client: httpx.AsyncClient) -> None:
+    """Hämtar verkliga gränsöverskridande elflöden (MW, DocumentType A11) mot grannländerna."""
+    if not ENTSOE_API_KEY:
+        _failed("interconnectors", "ENTSOE_API_KEY saknas")
+        _update_quality_metadata()
+        return
+    now = _now()
+    physical_links: list[tuple[str, str, str]] = [
+        ("NO", EIC_ZONES["SE1"], "10YNO-4--------9"),
+        ("NO", EIC_ZONES["SE2"], "10YNO-3--------J"),
+        ("NO", EIC_ZONES["SE2"], "10YNO-4--------9"),
+        ("NO", EIC_ZONES["SE3"], "10YNO-1--------2"),
+        ("FI", EIC_ZONES["SE1"], "10YFI-1--------U"),
+        ("FI", EIC_ZONES["SE3"], "10YFI-1--------U"),
+        ("DK", EIC_ZONES["SE3"], "10YDK-1--------W"),
+        ("DK", EIC_ZONES["SE4"], "10YDK-2--------M"),
+        ("DE", EIC_ZONES["SE4"], "10Y1001A1001A82H"),
+        ("PL", EIC_ZONES["SE4"], "10YPL-AREA-----S"),
+        ("LT", EIC_ZONES["SE4"], "10YLT-1001A0008Q"),
+    ]
+    cb_sem = asyncio.Semaphore(4)
+
+    async def country_flow(country: str) -> None:
+        # Ett land med flera långsamma förbindelser får inte ta alla fyra platser.
+        local_sem = asyncio.Semaphore(2)
+        errors: list[str] = []
+        q = grid_state["interconnectors_quality"][country]
+
+        async def direction(sign: int, receiver: str, sender: str) -> tuple[int, Series]:
+            async with local_sem:
+                data = await _entsoe(client, cb_sem, "A11", f"{sender} → {receiver}",
+                                     now, errors, in_Domain=receiver, out_Domain=sender)
+            return sign, data.get("value", {})
+
+        tasks = []
+        for code, se, foreign in physical_links:
+            if code == country:
+                tasks.extend((direction(1, foreign, se), direction(-1, se, foreign)))
+        rows = await asyncio.gather(*tasks)
+        target = max(_common([series for _, series in rows]), default=None)
+        if errors or not target:
+            note = errors[0] if errors else "A11 saknar gemensamt avslutat intervall för landet"
+            q.update(last_fetch_ok=False, note=note)
+        elif q["timestamp_utc"] and target[0] < _utc(q["timestamp_utc"]):
+            q.update(last_fetch_ok=False, note="A11 gav äldre data än senast sparat")
+        else:
+            # Publicera hela landet atomärt. Även noll är ett giltigt netto.
+            net = sum(sign * series[target] for sign, series in rows)
+            grid_state["interconnectors_mw"][country] = round(net, 1)
+            q.update(timestamp_utc=target[0].isoformat(), interval_end_utc=target[1].isoformat(),
+                     fetched_at_utc=_now().isoformat(), last_fetch_ok=True,
+                     note=f"A11, {len(rows)} riktningar med gemensam period")
+        _update_quality_metadata()
+
+    await asyncio.gather(*(country_flow(c) for c in EIC_NEIGHBORS))
+
+
+VATTENFALL_URL = ("https://group.vattenfall.com/se/var-verksamhet/vara-energislag/"
+                   "karnkraft/aktuell-karnkraftsproduktion")
+PLANTS = {"Forsmark": ("F1", "F2", "F3"), "Ringhals": ("R3", "R4"), "Oskarshamn": ("O3",)}
+
+
+class _PageText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.hidden = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style"}:
+            self.hidden = True
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style"}:
+            self.hidden = False
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.parts.append(data)
+
+
+def _set_plant(name: str, values: dict[str, float], stamp: datetime) -> None:
+    if stamp.tzinfo is None or stamp > _now() or set(values) != set(PLANTS[name]):
+        raise ValueError("Ofullständig reaktordata")
+    if _period(name)[0] and stamp < _utc(_period(name)[0]):
+        raise ValueError("Äldre reaktordata")
+    mw = {k: _number(v) for k, v in values.items()}
+    if not all(0 <= n <= 2000 for n in mw.values()):
+        raise ValueError("Ogiltig reaktoreffekt")
+    grid_state["reactors_mw"].update(mw)
+    grid_state["plants_mw"][name] = sum(mw.values())
+    _success(name, stamp.astimezone(UTC), "Operatörens publicerade effekt")
+
+
 async def fetch_vattenfall(client: httpx.AsyncClient) -> None:
     """Valfri läsning av den publicerade drifttexten. Inga uppskattningar vid ändrad layout."""
     names = ("Forsmark", "Ringhals")
@@ -787,7 +862,7 @@ async def fetch_vattenfall(client: httpx.AsyncClient) -> None:
             "AppleWebKit/537.36 (KHTML, like Gecko) "
             "Chrome/124.0.0.0 Safari/537.36"
         ),
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "sv-SE,sv;q=0.9,en;q=0.8",
     }
     try:
@@ -803,121 +878,63 @@ async def fetch_vattenfall(client: httpx.AsyncClient) -> None:
         for name in names:
             _failed(name, f"Vattenfall {type(exc).__name__}")
         return
-
-    now_utc = datetime.now(timezone.utc)
-    start_str = (now_utc - timedelta(hours=8)).strftime("%Y%m%d%H00")
-    end_str = (now_utc + timedelta(hours=1)).strftime("%Y%m%d%H00")
-
-    physical_links: list[tuple[str, str, str]] = [
-        ("NO", EIC_ZONES["SE1"], "10YNO-4--------9"),
-        ("NO", EIC_ZONES["SE2"], "10YNO-3--------J"),
-        ("NO", EIC_ZONES["SE2"], "10YNO-4--------9"),
-        ("NO", EIC_ZONES["SE3"], "10YNO-1--------2"),
-        ("FI", EIC_ZONES["SE1"], "10YFI-1--------U"),
-        ("FI", EIC_ZONES["SE3"], "10YFI-1--------U"),
-        ("DK", EIC_ZONES["SE3"], "10YDK-1--------W"),
-        ("DK", EIC_ZONES["SE4"], "10YDK-2--------M"),
-        ("DE", EIC_ZONES["SE4"], "10Y1001A1001A82H"),
-        ("PL", EIC_ZONES["SE4"], "10YPL-AREA-----S"),
-        ("LT", EIC_ZONES["SE4"], "10YLT-1001A0008Q"),
-    ]
-    cb_sem = asyncio.Semaphore(4)
-    a11_errors: list[str] = []
-
-    async def _fetch_dir(country: str, direction: float, in_dom: str, out_dom: str) -> tuple[str, float, bool]:
-        params = {
-            "securityToken": ENTSOE_API_KEY,
-            "documentType": "A11",
-            "in_Domain": in_dom,
-            "out_Domain": out_dom,
-            "periodStart": start_str,
-            "periodEnd": end_str,
-        }
-        t0 = time.monotonic()
+    for name in names:
         try:
-            async with cb_sem:
-                r = await client.get(ENTSOE_API_URL, params=params, timeout=25.0)
-            elapsed_ms = (time.monotonic() - t0) * 1000.0
-            if r.status_code != 200:
-                err = _safe_entsoe_error_msg("A11", country, None, r.status_code, elapsed_ms)
-                a11_errors.append(err)
-                return country, 0.0, False
-            if "<quantity>" not in r.text.lower():
-                return country, 0.0, False
-            root = ET.fromstring(r.text)
-            quantities = [float(el.text) for el in root.iter() if el.tag.endswith("quantity") and el.text]
-            if quantities:
-                latest_q = quantities[-1]
-                if latest_q == 0.0 and len(quantities) >= 2 and quantities[-2] > 0.0:
-                    latest_q = quantities[-2]
-                return country, direction * latest_q, True
+            dates = re.findall(rf"{name}\s+(\d{{4}}-\d{{2}}-\d{{2}}, \d{{2}}:\d{{2}}:\d{{2}})", text)
+            if len(dates) != 1:
+                raise ValueError
+            local = datetime.strptime(dates[0], "%Y-%m-%d, %H:%M:%S").replace(tzinfo=STOCKHOLM)
+            if local.utcoffset() != local.replace(fold=1).utcoffset():
+                raise ValueError  # tvetydig eller obefintlig timme vid tidsomställning
+            values = {}
+            for reactor in PLANTS[name]:
+                matches = re.findall(rf"\b{reactor}\s*:\s*(\d{{1,4}})\s*MW\b", text)
+                if len(matches) != 1:
+                    raise ValueError
+                values[reactor] = float(matches[0])
+            _set_plant(name, values, local)
+        except ValueError:
+            _failed(name, "Ofullständig eller oklar driftinformation")
+
+
+async def _poll(client, fetch, keys, delay):
+    while True:
+        try:
+            if fetch is fetch_entsoe_generation_and_load:
+                await fetch(client, _now().astimezone(STOCKHOLM))
+            else:
+                await fetch(client)
         except Exception as exc:
-            elapsed_ms = (time.monotonic() - t0) * 1000.0
-            err = _safe_entsoe_error_msg("A11", country, exc, None, elapsed_ms)
-            a11_errors.append(err)
-        return country, 0.0, False
-
-    tasks = []
-    for country, se_eic, n_eic in physical_links:
-        tasks.append(_fetch_dir(country, 1.0, n_eic, se_eic))
-        tasks.append(_fetch_dir(country, -1.0, se_eic, n_eic))
-
-    results = await asyncio.gather(*tasks)
-    grid_state["diagnostics"]["entsoe_a11_last_error"] = a11_errors[0] if a11_errors else None
-
-    country_flows: dict[str, float] = {k: 0.0 for k in EIC_NEIGHBORS}
-    found_any = False
-    ok_links = 0
-
-    for country, mw_delta, ok in results:
-        if ok:
-            country_flows[country] += mw_delta
-            found_any = True
-            ok_links += 1
-
-    if found_any:
-        grid_state["interconnectors_mw"] = {k: round(v, 1) for k, v in country_flows.items()}
-        _last_success_mono["interconnectors"] = time.monotonic()
-        _last_data_ts["interconnectors"] = now_utc.isoformat()
-        note = f"Live ({ok_links}/{len(tasks)} riktningar aktiva)"
-        grid_state["sources"]["entsoe_crossborder_status"] = note
-        grid_state["data_quality"]["interconnectors"]["note"] = note
-        logger.info("ENTSO-E utlandsflöden uppdaterade: %s", grid_state["interconnectors_mw"])
-    else:
-        note = a11_errors[0] if a11_errors else "Ingen A11-data från ENTSO-E"
-        grid_state["sources"]["entsoe_crossborder_status"] = note
-        grid_state["data_quality"]["interconnectors"]["note"] = note
+            note = f"{fetch.__name__}: {type(exc).__name__}"
+            logger.error("%s", note)
+            for key in keys:
+                _failed(key, note)
+        _update_quality_metadata()
+        await asyncio.sleep(delay)
 
 
 async def grid_background_poller() -> None:
-    """Bakgrundsloop för kraftsystemet (ENTSO-E, Fingrid, spotpriser, väder & avbrott)."""
-    last_heavy_fetch = 0.0
-    async with httpx.AsyncClient(headers={"User-Agent": "SverigeJustNu-GridMonitor/1.0"}) as client:
-        while True:
-            try:
-                now_mono = time.monotonic()
-                now_se = datetime.now(ZoneInfo("Europe/Stockholm"))
-
-                fingrid_ok = await fetch_fingrid_frequency(client)
-                if fingrid_ok is True:
-                    grid_state["status"] = "live"
-
-                if now_mono - last_heavy_fetch >= 45 or last_heavy_fetch == 0.0:
-                    entsoe_res = await asyncio.gather(
-                        fetch_entsoe_generation_and_load(client, now_se),
-                        fetch_spot_prices(client),
-                        fetch_power_outages(client),
-                        fetch_smhi_weather(client),
-                        fetch_entsoe_crossborder(client),
-                        return_exceptions=True,
-                    )
-                    if entsoe_res[0] is True:
-                        grid_state["status"] = "live"
-                    last_heavy_fetch = now_mono
-
+    """Separata intervall så långsamma förbindelser inte blockerar frekvens och ålderskontroll."""
+    jobs = [
+        (fetch_entsoe_generation_and_load, ("production", "consumption"), 120),
+        (fetch_entsoe_crossborder, ("interconnectors",), 120),
+        (fetch_fingrid_frequency, ("frequency",), 20),
+        (fetch_spot_prices, ("prices",), 60),
+        (fetch_power_outages, ("outages",), 300),
+        (fetch_smhi_weather, ("weather",), 300),
+    ]
+    if os.getenv("ENABLE_VATTENFALL", "").lower() in {"1", "true", "yes"}:
+        jobs.append((fetch_vattenfall, ("Forsmark", "Ringhals"), 600))
+    else:
+        for name in ("Forsmark", "Ringhals"):
+            _failed(name, "Hämtning från Vattenfall inte aktiverad")
+    async with httpx.AsyncClient(headers={"User-Agent": "SverigeJustNu-GridMonitor/1.1"}) as client:
+        tasks = [asyncio.create_task(_poll(client, *job)) for job in jobs]
+        try:
+            while True:
                 _update_quality_metadata()
-                grid_state["updated_at_utc"] = datetime.now(timezone.utc).isoformat()
-            except Exception as exc:
-                logger.error("Oväntat fel i grid_background_poller: %s", exc)
-
-            await asyncio.sleep(20)
+                await asyncio.sleep(10)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
