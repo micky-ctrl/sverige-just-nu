@@ -288,7 +288,7 @@
   </header>
 
   <!-- HUVUDINNEHÅLL: 3-KOLUMNS KONTROLLRUMSLAYOUT -->
-  <main class="flex-1 min-h-0 2xl:overflow-hidden max-w-[1920px] w-full mx-auto p-2 lg:p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+  <main class="flex-1 min-h-0 max-w-[1920px] w-full mx-auto p-2 lg:p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
 
     <!-- VÄNSTERPANEL: ELPRODUKTION, FÖRBRUKNING & ELOMRÅDEN (3 kolumner på desktop) -->
     <section class="lg:col-span-3 min-h-0 2xl:overflow-hidden flex flex-col gap-2 order-2 lg:order-1">
@@ -387,7 +387,7 @@
           <canvas id="price-history-canvas" class="w-full h-full block"></canvas>
         </div>
 
-        <div class="flex justify-between text-[9px] font-mono-tech text-slate-500 shrink-0 pl-7">
+          <div class="flex justify-between text-[9px] font-mono-tech text-slate-500 shrink-0 pl-7">
           <span>−72h</span>
           <span>−48h</span>
           <span>−24h</span>
@@ -398,7 +398,7 @@
     </section>
 
     <!-- MITTENPANEL: INTERAKTIV SVERIGEKARTA & KRAFTFLÖDEN (6 kolumner på desktop) -->
-    <section class="lg:col-span-6 min-h-0 2xl:overflow-hidden flex flex-col order-1 lg:order-2">
+    <section class="lg:col-span-6 min-h-0 flex flex-col order-1 lg:order-2">
       <div class="glass-panel rounded-xl p-2.5 flex-1 min-h-0 flex flex-col relative overflow-hidden">
         
         <div class="flex flex-wrap items-center justify-between gap-2 z-10 mb-1.5 shrink-0">
@@ -421,7 +421,7 @@
           </div>
         </div>
 
-        <div id="map-container" class="relative flex-1 h-[420px] sm:h-[480px] lg:h-[745px] 2xl:h-auto min-h-[300px] w-full rounded-xl bg-[#050811]/90 border border-slate-800/80 overflow-hidden select-none">
+        <div id="map-container" class="relative flex-1 h-[420px] sm:h-[480px] lg:h-auto min-h-[300px] w-full rounded-xl bg-[#050811]/90 border border-slate-800/80 overflow-hidden select-none">
           <canvas id="sweden-map-canvas" class="absolute inset-0 w-full h-full block cursor-crosshair"></canvas>
 
           <div class="absolute top-2 left-2 bg-slate-950/85 backdrop-blur-md border border-slate-800/90 rounded-lg p-2 text-[10px] pointer-events-none space-y-0.5 z-10">
@@ -713,6 +713,8 @@
       lastBackendPayload: null,
       svkTimestamp: null,
       freqSource: 'Intern fysikmodell',
+      dataQuality: {},
+      plantsMw: { Forsmark: null, Ringhals: null, Oskarshamn: null },
       scenario: 'normal',
       windPct: 56,
       targetLoad: 16800,
@@ -1071,6 +1073,12 @@
       if (Array.isArray(weather.warnings)) {
         state.weatherWarnings = weather.warnings;
       }
+      if (data.data_quality && typeof data.data_quality === 'object') {
+        state.dataQuality = data.data_quality;
+      }
+      if (data.plants_mw && typeof data.plants_mw === 'object') {
+        state.plantsMw = data.plants_mw;
+      }
 
       if (typeof prices.average_sweden === 'number') {
         state.avgPriceOre = prices.average_sweden;
@@ -1113,9 +1121,19 @@
       state.outagePoints = Array.isArray(outages.points) ? outages.points : [];
 
       if (inter) {
+        const icQualityMap = data.interconnectors_quality || {};
+        const icFallbackQ = (data.data_quality && data.data_quality.interconnectors) || {};
         interconnectors.forEach(c => {
-          if (typeof inter[c.id] === 'number') {
-            c.mw = Math.round(inter[c.id]);
+          const val = inter[c.id];
+          const countryQ = icQualityMap[c.id] || icFallbackQ;
+          if (typeof val === 'number') {
+            c.mw = Math.round(val);
+            c.status = countryQ.status || 'live';
+            c.ageSeconds = typeof countryQ.age_seconds === 'number' ? countryQ.age_seconds : null;
+          } else {
+            c.mw = null;
+            c.status = 'missing';
+            c.ageSeconds = null;
           }
         });
       }
@@ -1166,20 +1184,23 @@
       }
 
       if (state.isLiveActive) {
-        const sourcesObj = (state.lastBackendPayload && state.lastBackendPayload.sources) || {};
-        const isEntsoeActive = String(sourcesObj.entsoe_status || '').startsWith('Live') ||
-          String(state.svkTimestamp || '').includes('ENTSO-E');
+        const backendStatus = (state.lastBackendPayload && state.lastBackendPayload.status) || 'live';
+        const statusMap = {
+          live: { text: 'LIVE • ENTSO-E & FINGRID', cls: 'bg-emerald-500/15 border-emerald-500/50 hover:border-emerald-400', dot: 'bg-emerald-400 live-dot', txt: 'text-emerald-300' },
+          delayed: { text: 'FÖRDRÖJD • ENTSO-E', cls: 'bg-amber-500/15 border-amber-500/50 hover:border-amber-400', dot: 'bg-amber-400 sim-dot', txt: 'text-amber-300' },
+          partial: { text: 'DELVIS LIVE • ENTSO-E', cls: 'bg-sky-500/15 border-sky-500/50 hover:border-sky-400', dot: 'bg-sky-400 live-dot', txt: 'text-sky-300' },
+          missing: { text: 'DATA SAKNAS', cls: 'bg-rose-500/15 border-rose-500/50 hover:border-rose-400', dot: 'bg-rose-400', txt: 'text-rose-300' }
+        };
+        const st = statusMap[backendStatus] || statusMap.live;
 
-        btn.className = 'flex items-center gap-2 bg-emerald-500/15 border border-emerald-500/50 hover:border-emerald-400 px-2.5 py-1 rounded-full transition-all cursor-pointer';
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 live-dot inline-block';
-        badgeTxt.textContent = isEntsoeActive ? 'LIVE • ENTSO-E & FINGRID' : 'LIVE • SVK & FINGRID';
-        badgeTxt.className = 'text-[11px] font-extrabold tracking-wider text-emerald-300 uppercase';
+        btn.className = `flex items-center gap-2 ${st.cls} border px-2.5 py-1 rounded-full transition-all cursor-pointer`;
+        dot.className = `w-2 h-2 rounded-full ${st.dot} inline-block`;
+        badgeTxt.textContent = st.text;
+        badgeTxt.className = `text-[11px] font-extrabold tracking-wider ${st.txt} uppercase`;
 
         if (state.svkTimestamp) {
           const cleanTs = String(state.svkTimestamp).replace(' (ENTSO-E)', '');
-          subline.textContent = isEntsoeActive
-            ? `Live-data från ENTSO-E Transparency (${cleanTs}) & ${state.freqSource}`
-            : `Live-data från Svenska kraftnät (${cleanTs}) & ${state.freqSource}`;
+          subline.textContent = `Källa: ENTSO-E Transparency (${cleanTs}) & ${state.freqSource}`;
         }
 
         if (segLive) segLive.className = 'px-1.5 py-0.5 rounded transition cursor-pointer bg-emerald-500/25 text-emerald-300';
@@ -1333,13 +1354,24 @@
 
     function updatePlantsAndCablesFromState(hydro, netExport) {
       powerPlants.forEach(p => {
-        if (p.type === 'wind') {
-          p.mw = Math.round((state.windPct / 100) * p.maxMw);
-        } else if (p.type === 'nuclear') {
-          const ratio = state.nuclearCurrent / 6860;
-          p.mw = Math.round(p.maxMw * Math.max(0, Math.min(1, ratio)));
-        } else if (p.type === 'hydro') {
-          p.mw = Math.round(p.maxMw * Math.min(1, hydro / 10500));
+        if (state.isLiveActive) {
+          // Beräkna ALDRIG enskilda kärnkraftverk proportionellt från totalen i live-läget
+          if (p.type === 'nuclear') {
+            if (p.id === 'forsmark') p.mw = typeof state.plantsMw.Forsmark === 'number' ? Math.round(state.plantsMw.Forsmark) : null;
+            else if (p.id === 'ringhals') p.mw = typeof state.plantsMw.Ringhals === 'number' ? Math.round(state.plantsMw.Ringhals) : null;
+            else if (p.id === 'oskarshamn') p.mw = typeof state.plantsMw.Oskarshamn === 'number' ? Math.round(state.plantsMw.Oskarshamn) : null;
+          } else {
+            p.mw = null;
+          }
+        } else {
+          if (p.type === 'wind') {
+            p.mw = Math.round((state.windPct / 100) * p.maxMw);
+          } else if (p.type === 'nuclear') {
+            const ratio = state.nuclearCurrent / 6860;
+            p.mw = Math.round(p.maxMw * Math.max(0, Math.min(1, ratio)));
+          } else if (p.type === 'hydro') {
+            p.mw = Math.round(p.maxMw * Math.min(1, hydro / 10500));
+          }
         }
       });
 
@@ -1351,6 +1383,7 @@
         interconnectors[3].mw = Math.round(Math.max(-600, Math.min(615, 520 * share)));
         interconnectors[4].mw = Math.round(Math.max(-600, Math.min(600, 540 * share)));
         interconnectors[5].mw = Math.round(Math.max(-700, Math.min(700, 640 * share)));
+        interconnectors.forEach(c => { c.status = 'sim'; c.ageSeconds = null; });
       }
     }
 
@@ -1460,6 +1493,7 @@
     }
 
     function formatMW(val, showSign = false) {
+      if (val === null || val === undefined || Number.isNaN(val)) return '—';
       const absStr = formatInt(val);
       if (!showSign) return `${absStr} MW`;
       return val >= 0 ? `+${absStr} MW` : `−${absStr} MW`;
@@ -1646,23 +1680,42 @@
       const interEl = document.getElementById('interconnectors-strip');
       if (interEl) {
         interEl.innerHTML = interconnectors.map(c => {
-          const isExp = c.mw >= 0;
+          const isMissing = c.mw === null || c.mw === undefined || c.status === 'missing';
+          const isExp = !isMissing && c.mw >= 0;
           const isSelected = state.selectedEntity && state.selectedEntity.cable && state.selectedEntity.id === c.id;
-          const utilPct = Math.min(100, Math.round((Math.abs(c.mw) / (c.maxMw || 1000)) * 100));
+          const utilPct = isMissing ? 0 : Math.min(100, Math.round((Math.abs(c.mw) / (c.maxMw || 1000)) * 100));
+
+          let statusDot = 'bg-emerald-400';
+          let statusLabel = 'Live';
+          if (c.status === 'missing' || isMissing) {
+            statusDot = 'bg-rose-400';
+            statusLabel = 'Data saknas';
+          } else if (c.status === 'delayed') {
+            statusDot = 'bg-amber-400';
+            const mins = typeof c.ageSeconds === 'number' ? Math.max(1, Math.round(c.ageSeconds / 60)) : null;
+            statusLabel = mins ? `${mins} min gammal` : 'Fördröjd';
+          } else if (c.status === 'sim') {
+            statusDot = 'bg-purple-400';
+            statusLabel = 'Simulator';
+          }
+
           return `
-            <button onclick="selectCableById('${c.id}')" title="${c.route} • Max ${formatMW(c.maxMw)}" class="text-left rounded-md px-2 py-1 border transition cursor-pointer ${isSelected ? 'bg-cyan-500/20 border-cyan-400' : 'bg-slate-900/80 border-slate-800/90 hover:border-slate-600'}">
+            <button onclick="selectCableById('${c.id}')" title="${c.route} • Max ${formatMW(c.maxMw)} • ${statusLabel}" class="text-left rounded-md px-2 py-1 border transition cursor-pointer ${isSelected ? 'bg-cyan-500/20 border-cyan-400' : 'bg-slate-900/80 border-slate-800/90 hover:border-slate-600'}">
               <div class="flex items-center justify-between gap-1 leading-tight">
-                <span class="text-[10px] font-bold text-slate-100 truncate">${c.name}</span>
-                <span class="font-mono-tech text-[10px] font-bold ${isExp ? 'text-cyan-400' : 'text-amber-400'}">
-                  ${formatMW(c.mw, true)}
+                <span class="text-[10px] font-bold text-slate-100 truncate"><span class="text-[8px] font-mono-tech text-slate-400 mr-1">${c.id}</span>${c.name}</span>
+                <span class="font-mono-tech text-[10px] font-bold ${isMissing ? 'text-slate-500' : (isExp ? 'text-cyan-400' : 'text-amber-400')}">
+                  ${isMissing ? '—' : formatMW(c.mw, true)}
                 </span>
               </div>
               <div class="flex items-center justify-between text-[8px] text-slate-400 leading-tight mt-0.5">
-                <span class="truncate pr-1">${c.cable}</span>
-                <span class="font-mono-tech shrink-0">${utilPct}%</span>
+                <span class="flex items-center gap-1 truncate pr-1">
+                  <span class="w-1.5 h-1.5 rounded-full ${statusDot} inline-block shrink-0"></span>
+                  <span>${statusLabel}</span>
+                </span>
+                <span class="font-mono-tech shrink-0">${isMissing ? '—' : utilPct + '%'}</span>
               </div>
               <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-0.5">
-                <div class="${isExp ? 'bg-cyan-400' : 'bg-amber-400'} h-full rounded-full" style="width: ${utilPct}%"></div>
+                <div class="${isMissing ? 'bg-slate-700' : (isExp ? 'bg-cyan-400' : 'bg-amber-400')} h-full rounded-full" style="width: ${utilPct}%"></div>
               </div>
             </button>
           `;
@@ -1793,13 +1846,20 @@
         const typeNames = { nuclear: 'KÄRNKRAFT', hydro: 'VATTENKRAFT', wind: 'VINDKRAFT' };
         titleEl.textContent = ent.name;
         tagEl.textContent = `${typeNames[ent.type] || 'KRAFTVERK'} (${ent.zone})`;
-        descEl.textContent = ent.info;
+        const hasMw = typeof ent.mw === 'number';
+        descEl.textContent = hasMw
+          ? ent.info
+          : `${ent.info} (Realtidsdata per enskilt kraftverk saknas i ENTSO-E.)`;
         if (m1Lbl) m1Lbl.textContent = 'AKTUELL EFFEKT';
-        m1El.textContent = formatMW(ent.mw);
-        m1El.className = 'text-emerald-400 font-bold';
+        m1El.textContent = hasMw ? formatMW(ent.mw) : 'Data saknas';
+        m1El.className = hasMw ? 'text-emerald-400 font-bold' : 'text-slate-400 font-bold';
         if (m2Lbl) m2Lbl.textContent = 'MAXKAPACITET';
-        const pct = Math.round((ent.mw / ent.maxMw) * 100);
-        m2El.textContent = `${formatMW(ent.maxMw)} (${pct}%)`;
+        if (hasMw) {
+          const pct = Math.round((ent.mw / ent.maxMw) * 100);
+          m2El.textContent = `${formatMW(ent.maxMw)} (${pct}%)`;
+        } else {
+          m2El.textContent = formatMW(ent.maxMw);
+        }
         m2El.className = 'text-cyan-400 font-bold';
       }
     }
