@@ -715,6 +715,7 @@
       freqSource: 'Intern fysikmodell',
       dataQuality: {},
       plantsMw: { Forsmark: null, Ringhals: null, Oskarshamn: null },
+      reactorsMw: { F1: null, F2: null, F3: null, R3: null, R4: null, O3: null },
       scenario: 'normal',
       windPct: 56,
       targetLoad: 16800,
@@ -1078,6 +1079,9 @@
       }
       if (data.plants_mw && typeof data.plants_mw === 'object') {
         state.plantsMw = data.plants_mw;
+      }
+      if (data.reactors_mw && typeof data.reactors_mw === 'object') {
+        state.reactorsMw = data.reactors_mw;
       }
 
       if (typeof prices.average_sweden === 'number') {
@@ -1847,16 +1851,35 @@
         titleEl.textContent = ent.name;
         tagEl.textContent = `${typeNames[ent.type] || 'KRAFTVERK'} (${ent.zone})`;
         const hasMw = typeof ent.mw === 'number';
-        descEl.textContent = hasMw
-          ? ent.info
-          : `${ent.info} (Realtidsdata per enskilt kraftverk saknas i ENTSO-E.)`;
+        let reactorLines = '';
+        if (ent.type === 'nuclear' && state.isLiveActive) {
+          const rMap = {
+            forsmark: [['F1', 'Forsmark 1'], ['F2', 'Forsmark 2'], ['F3', 'Forsmark 3']],
+            ringhals: [['R3', 'Ringhals 3'], ['R4', 'Ringhals 4']],
+            oskarshamn: [['O3', 'Oskarshamn 3']]
+          };
+          const list = rMap[ent.id] || [];
+          const parts = list.map(([code, label]) => {
+            const val = state.reactorsMw[code];
+            if (typeof val === 'number') {
+              const dot = val > 0 ? '🟢' : '🔴';
+              return `${label}: ${dot} ${formatMW(val)}`;
+            }
+            return `${label}: —`;
+          });
+          const srcName = ent.id === 'oskarshamn' ? 'OKG (ej ansluten)' : 'Vattenfall';
+          reactorLines = parts.join(' • ') + ` • Källa: ${srcName}`;
+        }
+        descEl.textContent = reactorLines
+          ? reactorLines
+          : (hasMw ? ent.info : `${ent.info} (Realtidsdata per enskilt kraftverk saknas i ENTSO-E.)`);
         if (m1Lbl) m1Lbl.textContent = 'AKTUELL EFFEKT';
         m1El.textContent = hasMw ? formatMW(ent.mw) : 'Data saknas';
         m1El.className = hasMw ? 'text-emerald-400 font-bold' : 'text-slate-400 font-bold';
-        if (m2Lbl) m2Lbl.textContent = 'MAXKAPACITET';
+        if (m2Lbl) m2Lbl.textContent = 'MAX / UTNYTTJANDE';
         if (hasMw) {
-          const pct = Math.round((ent.mw / ent.maxMw) * 100);
-          m2El.textContent = `${formatMW(ent.maxMw)} (${pct}%)`;
+          const pct = ((ent.mw / ent.maxMw) * 100).toFixed(1).replace('.', ',');
+          m2El.textContent = `${formatMW(ent.maxMw)} (${pct} %)`;
         } else {
           m2El.textContent = formatMW(ent.maxMw);
         }
