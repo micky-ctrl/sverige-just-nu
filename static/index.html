@@ -1724,20 +1724,29 @@
       }
 
       const zonesEl = document.getElementById('bidding-zones-list');
+      const balanceVerified = !state.isLiveActive ||
+        (state.lastBackendPayload &&
+          state.lastBackendPayload.exchange_balance_check &&
+          state.lastBackendPayload.exchange_balance_check.ok === true);
+
       zonesEl.innerHTML = Object.values(biddingZones).map(z => {
         const isSurplus = z.net >= 0;
         const isSelected = state.selectedEntity && state.selectedEntity.id === z.id;
         const hasOutages = z.outages > 0;
         const tempC = state.weatherTemps[z.id];
         const tempStr = typeof tempC === 'number' ? `${tempC >= 0 ? '+' : ''}${tempC.toFixed(0)}°C` : '';
+        const netCls = !balanceVerified
+          ? 'text-slate-400'
+          : (isSurplus ? 'text-emerald-400' : 'text-amber-400');
+        const netTxt = !balanceVerified ? 'Ej verifierad' : formatMW(z.net, true);
         return `
           <button onclick="selectEntityById('${z.id}')" class="w-full text-left px-2 py-1 rounded-md border transition cursor-pointer ${isSelected ? 'bg-cyan-500/15 border-cyan-400' : 'bg-slate-900/75 border-slate-800 hover:border-slate-700'}">
             <div class="flex justify-between items-center leading-tight">
               <span class="text-[11px] font-bold text-slate-100">${z.name} <span class="text-[9px] font-mono-tech font-normal text-sky-300/80">${tempStr}</span></span>
               <div class="flex items-center gap-1.5 font-mono-tech text-[10px]">
                 <span class="text-[9px] font-semibold text-violet-300 bg-violet-500/15 border border-violet-400/25 px-1 rounded">${formatOre(z.priceOre)}</span>
-                <span class="font-bold ${isSurplus ? 'text-emerald-400' : 'text-amber-400'}">
-                  ${formatMW(z.net, true)}
+                <span class="font-bold ${netCls}">
+                  ${netTxt}
                 </span>
               </div>
             </div>
@@ -2151,6 +2160,10 @@
 
       Object.entries(zonePolygons).forEach(([zoneId, pts]) => {
         const z = biddingZones[zoneId];
+        const balanceVerified = !state.isLiveActive ||
+          (state.lastBackendPayload &&
+            state.lastBackendPayload.exchange_balance_check &&
+            state.lastBackendPayload.exchange_balance_check.ok === true);
         const isSurplus = z.net >= 0;
         const isSelected = (state.selectedEntity && state.selectedEntity.id === zoneId) ||
                            (state.hoveredEntity && state.hoveredEntity.id === zoneId);
@@ -2163,7 +2176,10 @@
         });
         mapCtx.closePath();
 
-        if (isSurplus) {
+        if (!balanceVerified) {
+          mapCtx.fillStyle = isSelected ? 'rgba(100, 116, 139, 0.32)' : 'rgba(71, 85, 105, 0.20)';
+          mapCtx.strokeStyle = isSelected ? '#94a3b8' : 'rgba(148, 163, 184, 0.48)';
+        } else if (isSurplus) {
           mapCtx.fillStyle = isSelected ? 'rgba(16, 185, 129, 0.34)' : 'rgba(16, 185, 129, 0.18)';
           mapCtx.strokeStyle = isSelected ? '#34d399' : 'rgba(52, 211, 153, 0.55)';
         } else {
@@ -2181,8 +2197,8 @@
         mapCtx.fillText(zoneId, lx, ly - 5);
 
         mapCtx.font = '600 10px "JetBrains Mono", monospace';
-        mapCtx.fillStyle = isSurplus ? '#6ee7b7' : '#fcd34d';
-        mapCtx.fillText(formatMW(z.net, true), lx, ly + 8);
+        mapCtx.fillStyle = !balanceVerified ? '#cbd5e1' : (isSurplus ? '#6ee7b7' : '#fcd34d');
+        mapCtx.fillText(!balanceVerified ? 'Ej verifierad' : formatMW(z.net, true), lx, ly + 8);
       });
 
       const [gx, gy] = toMapPx(0.54, 0.76, w, h);
