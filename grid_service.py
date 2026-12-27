@@ -589,9 +589,12 @@ async def fetch_smhi_weather(client: httpx.AsyncClient) -> None:
         except Exception:
             continue
 
+    if temps:
+        grid_state["weather"]["temperatures_c"].update(temps)
+        grid_state["weather"].setdefault("timestamps_utc", {}).update(
+            {z: t.isoformat() for z, t in stamps.items()}
+        )
     if len(temps) == len(SMHI_STATIONS):
-        grid_state["weather"]["temperatures_c"] = temps
-        grid_state["weather"]["timestamps_utc"] = {z: t.isoformat() for z, t in stamps.items()}
         _success("weather", min(stamps.values()), "Temperatur, äldsta observationen")
     else:
         _failed("weather", f"Temperaturer från {len(temps)}/4 stationer")
