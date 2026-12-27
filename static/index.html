@@ -1738,7 +1738,7 @@
         const netCls = !balanceVerified
           ? 'text-slate-400'
           : (isSurplus ? 'text-emerald-400' : 'text-amber-400');
-        const netTxt = !balanceVerified ? 'Ej verifierad' : formatMW(z.net, true);
+        const netTxt = !balanceVerified ? '' : formatMW(z.net, true);
         return `
           <button onclick="selectEntityById('${z.id}')" class="w-full text-left px-2 py-1 rounded-md border transition cursor-pointer ${isSelected ? 'bg-cyan-500/15 border-cyan-400' : 'bg-slate-900/75 border-slate-800 hover:border-slate-700'}">
             <div class="flex justify-between items-center leading-tight">
@@ -2198,77 +2198,8 @@
 
         mapCtx.font = '600 10px "JetBrains Mono", monospace';
         mapCtx.fillStyle = !balanceVerified ? '#cbd5e1' : (isSurplus ? '#6ee7b7' : '#fcd34d');
-        mapCtx.fillText(!balanceVerified ? 'Ej verifierad' : formatMW(z.net, true), lx, ly + 8);
-      });
-
-      const [gx, gy] = toMapPx(0.54, 0.76, w, h);
-      mapCtx.beginPath();
-      mapCtx.moveTo(gx + 3, gy - 16);
-      mapCtx.lineTo(gx + 6, gy - 6);
-      mapCtx.lineTo(gx + 4, gy + 8);
-      mapCtx.lineTo(gx - 2, gy + 17);
-      mapCtx.lineTo(gx - 5, gy + 12);
-      mapCtx.lineTo(gx - 3, gy - 4);
-      mapCtx.closePath();
-      mapCtx.fillStyle = 'rgba(34, 211, 238, 0.22)';
-      mapCtx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
-      mapCtx.lineWidth = 1.2;
-      mapCtx.fill();
-      mapCtx.stroke();
-
-      const [ox, oy] = toMapPx(0.485, 0.81, w, h);
-      mapCtx.beginPath();
-      mapCtx.ellipse(ox, oy, 2.2, 13, 0.14, 0, Math.PI * 2);
-      mapCtx.fillStyle = 'rgba(245, 158, 11, 0.24)';
-      mapCtx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
-      mapCtx.lineWidth = 1.1;
-      mapCtx.fill();
-      mapCtx.stroke();
-
-      const [vax, vay] = toMapPx(0.31, 0.67, w, h);
-      mapCtx.beginPath();
-      mapCtx.ellipse(vax, vay, 11, 7, -0.55, 0, Math.PI * 2);
-      mapCtx.fillStyle = 'rgba(5, 8, 17, 0.65)';
-      mapCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-      mapCtx.lineWidth = 1;
-      mapCtx.fill();
-      mapCtx.stroke();
-
-      const [vtx, vty] = toMapPx(0.37, 0.71, w, h);
-      mapCtx.beginPath();
-      mapCtx.ellipse(vtx, vty, 3.2, 11, 0.22, 0, Math.PI * 2);
-      mapCtx.fillStyle = 'rgba(5, 8, 17, 0.65)';
-      mapCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-      mapCtx.lineWidth = 1;
-      mapCtx.fill();
-      mapCtx.stroke();
-
-      const internalLinks = [
-        { from: zoneCenters.SE1, to: zoneCenters.SE2, mw: biddingZones.SE1.net },
-        { from: zoneCenters.SE2, to: zoneCenters.SE3, mw: biddingZones.SE1.net + biddingZones.SE2.net },
-        { from: zoneCenters.SE3, to: zoneCenters.SE4, mw: Math.abs(biddingZones.SE4.net) + 1200 }
-      ];
-
-      internalLinks.forEach(link => {
-        const [x1, y1] = toMapPx(link.from[0], link.from[1], w, h);
-        const [x2, y2] = toMapPx(link.to[0], link.to[1], w, h);
-
-        mapCtx.beginPath();
-        mapCtx.moveTo(x1, y1);
-        mapCtx.lineTo(x2, y2);
-        mapCtx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
-        mapCtx.lineWidth = 3;
-        mapCtx.stroke();
-
-        const speed = 0.008 + Math.min(0.02, Math.abs(link.mw) / 350000);
-        for (let i = 0; i < 3; i++) {
-          const t = ((animFrame * speed) + i / 3) % 1;
-          const px = x1 + (x2 - x1) * t;
-          const py = y1 + (y2 - y1) * t;
-          mapCtx.beginPath();
-          mapCtx.arc(px, py, 3, 0, Math.PI * 2);
-          mapCtx.fillStyle = '#67e8f9';
-          mapCtx.fill();
+        if (balanceVerified) {
+          mapCtx.fillText(formatMW(z.net, true), lx, ly + 8);
         }
       });
 
