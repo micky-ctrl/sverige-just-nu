@@ -594,6 +594,14 @@ async def fetch_entsoe_reservoirs(client: httpx.AsyncClient) -> bool:
     _failed("reservoirs", errors[0] if errors else "A72 saknar data")
     return False
 
+
+async def fetch_fingrid_frequency(client: httpx.AsyncClient) -> bool:
+    """Hämtar exakt systemfrekvens (Hz) för det nordiska synkronområdet från Fingrid."""
+    _failed("frequency", "Fingrid saknar aktuellt mätvärde")
+    if not FINGRID_API_KEY:
+        grid_state["data_quality"]["frequency"]["note"] = "FINGRID_API_KEY saknas"
+        return False
+
     headers = {
         "x-api-key": FINGRID_API_KEY,
         "Accept": "application/json",
