@@ -749,6 +749,7 @@
       totalOutagesHouseholds: 0,
       outagePoints: [],
       weatherTemps: { SE1: -6.2, SE2: -2.4, SE3: 1.8, SE4: 4.5 },
+      weatherWinds: { SE1: null, SE2: null, SE3: null, SE4: null },
       weatherWarnings: [],
       frequency: 50.000,
       freqDeviationMhz: 0.0,
@@ -1081,6 +1082,9 @@
       }
       if (weather.temperatures_c) {
         state.weatherTemps = { ...state.weatherTemps, ...weather.temperatures_c };
+      }
+      if (weather.winds_ms) {
+        state.weatherWinds = { ...state.weatherWinds, ...weather.winds_ms };
       }
       if (Array.isArray(weather.warnings)) {
         state.weatherWarnings = weather.warnings;
@@ -2212,91 +2216,18 @@
         if (balanceVerified) {
           mapCtx.fillText(formatMW(z.net, true), lx, ly + 8);
         }
-      });
 
-      interconnectors.forEach(cable => {
-        const [x1, y1] = toMapPx(cable.from[0], cable.from[1], w, h);
-        const [x2, y2] = toMapPx(cable.to[0], cable.to[1], w, h);
-        const isExport = cable.mw >= 0;
-
-        mapCtx.beginPath();
-        mapCtx.setLineDash([4, 4]);
-        mapCtx.moveTo(x1, y1);
-        mapCtx.lineTo(x2, y2);
-        mapCtx.strokeStyle = isExport ? 'rgba(34, 211, 238, 0.55)' : 'rgba(245, 158, 11, 0.65)';
-        mapCtx.lineWidth = 1.8;
-        mapCtx.stroke();
-        mapCtx.setLineDash([]);
-
-        const rawT = (animFrame * 0.012) % 1;
-        const t = isExport ? rawT : (1 - rawT);
-        const px = x1 + (x2 - x1) * t;
-        const py = y1 + (y2 - y1) * t;
-
-        mapCtx.beginPath();
-        mapCtx.arc(px, py, 2.8, 0, Math.PI * 2);
-        mapCtx.fillStyle = isExport ? '#22d3ee' : '#fbbf24';
-        mapCtx.fill();
-
-        mapCtx.font = '600 10px "Inter", sans-serif';
-        mapCtx.fillStyle = '#cbd5e1';
-        mapCtx.textAlign = x2 > x1 ? 'left' : 'right';
-        const labelOffset = x2 > x1 ? 6 : -6;
-        mapCtx.fillText(`${cable.name} (${formatMW(cable.mw, true)})`, x2 + labelOffset, y2 + 3);
-      });
-
-      powerPlants.forEach(p => {
-        const [px, py] = toMapPx(p.x, p.y, w, h);
-        const isHovered = (state.hoveredEntity && state.hoveredEntity.id === p.id) ||
-                          (state.selectedEntity && state.selectedEntity.id === p.id);
-
-        if (p.type === 'nuclear') {
-          const isActive = p.mw > 0;
-          const pulse = isActive ? Math.sin(animFrame * 0.08) * 3 : 0;
-          mapCtx.beginPath();
-          mapCtx.arc(px, py, (isHovered ? 8 : 6) + pulse * 0.3, 0, Math.PI * 2);
-          mapCtx.fillStyle = isActive ? 'rgba(217, 70, 239, 0.28)' : 'rgba(244, 63, 94, 0.35)';
-          mapCtx.fill();
-
-          mapCtx.beginPath();
-          mapCtx.arc(px, py, isHovered ? 5 : 4, 0, Math.PI * 2);
-          mapCtx.fillStyle = isActive ? '#e879f9' : '#f43f5e';
-          mapCtx.fill();
-        } else if (p.type === 'hydro') {
-          mapCtx.beginPath();
-          mapCtx.arc(px, py, isHovered ? 5.5 : 4, 0, Math.PI * 2);
-          mapCtx.fillStyle = '#3b82f6';
-          mapCtx.strokeStyle = '#93c5fd';
-          mapCtx.lineWidth = 1.2;
-          mapCtx.fill();
-          mapCtx.stroke();
-        } else if (p.type === 'wind') {
-          const isCurtailed = state.curtailmentActive && (p.zone === 'SE1' || p.zone === 'SE2');
-          const spinSpeed = isCurtailed ? 0.008 : (0.015 + (state.windPct / 100) * 0.11);
-          const angle = animFrame * spinSpeed + p.x * 10;
-          const r = isHovered ? 9 : 7;
-
-          if (isCurtailed) {
-            mapCtx.beginPath();
-            mapCtx.arc(px, py, r + 4 + Math.sin(animFrame * 0.08) * 1.5, 0, Math.PI * 2);
-            mapCtx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
-            mapCtx.lineWidth = 1.8;
-            mapCtx.stroke();
+        if (state.showWeather) {
+          const zTemp = state.weatherTemps[zoneId];
+          const zWind = state.weatherWinds[zoneId];
+          const wParts = [];
+          if (typeof zTemp === 'number') wParts.push(`${zTemp >= 0 ? '+' : ''}${zTemp.toFixed(1)}°C`);
+          if (typeof zWind === 'number') wParts.push(`${zWind.toFixed(1)} m/s`);
+          if (wParts.length > 0) {
+            mapCtx.font = '600 9px "JetBrains Mono", monospace';
+            mapCtx.fillStyle = '#bae6fd';
+            mapCtx.fillText(wParts.join(' • '), lx, ly + (balanceVerified ? 21 : 10));
           }
-
-          mapCtx.strokeStyle = isCurtailed ? '#c084fc' : '#22d3ee';
-          mapCtx.lineWidth = 1.6;
-          for (let b = 0; b < 3; b++) {
-            const a = angle + (b * Math.PI * 2) / 3;
-            mapCtx.beginPath();
-            mapCtx.moveTo(px, py);
-            mapCtx.lineTo(px + Math.cos(a) * r, py + Math.sin(a) * r);
-            mapCtx.stroke();
-          }
-          mapCtx.beginPath();
-          mapCtx.arc(px, py, 2, 0, Math.PI * 2);
-          mapCtx.fillStyle = '#ecfeff';
-          mapCtx.fill();
         }
       });
 
