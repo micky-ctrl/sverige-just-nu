@@ -114,6 +114,15 @@ grid_state: dict[str, Any] = {
         "stations": [],
         "warnings": [],
     },
+    "reservoirs": {
+        "SE1_mwh": None,
+        "SE2_mwh": None,
+        "SE3_mwh": None,
+        "SE4_mwh": None,
+        "total_mwh": None,
+        "timestamp_utc": None,
+        "source": "ENTSO-E A72",
+    },
     "prices_ore_kwh": {
         "SE1": None,
         "SE2": None,
@@ -165,6 +174,7 @@ grid_state: dict[str, Any] = {
         "frequency": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "Fingrid Dataset 177", "note": "Inväntar första svar"},
         "outages": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "Ellevio / Vattenfall / E.ON", "note": "Inväntar första svar"},
         "weather": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "SMHI Öppna Data", "note": "Inväntar första svar"},
+        "reservoirs": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "ENTSO-E A72", "note": "Inväntar första svar"},
     },
     "sources": {
         "svk_controlroom": "Ersatt av ENTSO-E Transparency API (dokumenterad öppen källa)",
@@ -188,6 +198,7 @@ STOCKHOLM = ZoneInfo("Europe/Stockholm")
 MAX_AGE = {
     "production": 3600, "consumption": 3600, "interconnectors": 3600,
     "prices": 1800, "frequency": 180, "outages": 1800, "weather": 5400,
+    "reservoirs": 14 * 86400,
     "Forsmark": 1800, "Ringhals": 1800, "Oskarshamn": 1800,
 }
 CORE = ("production", "consumption", "interconnectors")
@@ -521,12 +532,67 @@ async def fetch_entsoe_generation_and_load(client: httpx.AsyncClient, now_se: da
     return ok
 
 
-async def fetch_fingrid_frequency(client: httpx.AsyncClient) -> bool:
-    """Hämtar exakt systemfrekvens (Hz) för det nordiska synkronområdet från Fingrid."""
-    _failed("frequency", "Fingrid saknar aktuellt mätvärde")
-    if not FINGRID_API_KEY:
-        grid_state["data_quality"]["frequency"]["note"] = "FINGRID_API_KEY saknas"
+async def fetch_entsoe_reservoirs(client: httpx.AsyncClient) -> bool:
+    """Hämtar aktuell fyllnadsgrad i vattenmagasin (MWh, DocumentType A72) per elområde."""
+    if not ENTSOE_API_KEY:
+        _failed("reservoirs", "ENTSOE_API_KEY saknas")
         return False
+    now = _now()
+    sem = asyncio.Semaphore(2)
+    errors: list[str] = []
+    values: dict[str, float] = {}
+    stamps: list[datetime] = []
+
+    async def zone_res(zone: str, eic: str) -> None:
+        params = {
+            "securityToken": ENTSOE_API_KEY,
+            "documentType": "A72",
+            "processType": "A16",
+            "in_Domain": eic,
+            "periodStart": (now - timedelta(days=21)).strftime("%Y%m%d%H00"),
+            "periodEnd": now.strftime("%Y%m%d%H00"),
+        }
+        async with sem:
+            try:
+                resp = await client.get(ENTSOE_API_URL, params=params, timeout=20.0)
+                if resp.status_code != 200:
+                    errors.append(f"A72 {zone} HTTP {resp.status_code}")
+                    return
+                root = ET.fromstring(resp.content)
+                for el in root.iter():
+                    el.tag = el.tag.rsplit("}", 1)[-1]
+                best: tuple[datetime, float] | None = None
+                for period in root.iter("Period"):
+                    start_txt = period.findtext("timeInterval/start", "")
+                    if not start_txt:
+                        continue
+                    p_start = _utc(start_txt)
+                    for point in period.findall("Point"):
+                        qty = point.findtext("quantity")
+                        if qty is not None:
+                            val = _number(qty)
+                            if best is None or p_start >= best[0]:
+                                best = (p_start, val)
+                if best is not None:
+                    stamps.append(best[0])
+                    values[zone] = round(best[1], 1)
+            except Exception as exc:
+                errors.append(f"A72 {zone} {type(exc).__name__}")
+
+    await asyncio.gather(*(zone_res(z, e) for z, e in EIC_ZONES.items()))
+    if values:
+        res = grid_state["reservoirs"]
+        for z, val in values.items():
+            res[f"{z}_mwh"] = val
+        res["total_mwh"] = round(sum(v for k in EIC_ZONES if (v := res.get(f"{k}_mwh")) is not None), 1)
+        if stamps:
+            latest = max(stamps)
+            res["timestamp_utc"] = latest.isoformat()
+            _success("reservoirs", latest, f"A72, {len(values)}/4 områden")
+        return True
+
+    _failed("reservoirs", errors[0] if errors else "A72 saknar data")
+    return False
 
     headers = {
         "x-api-key": FINGRID_API_KEY,
@@ -986,6 +1052,7 @@ async def grid_background_poller() -> None:
     jobs = [
         (fetch_entsoe_generation_and_load, ("production", "consumption"), 120),
         (fetch_entsoe_crossborder, ("interconnectors",), 120),
+        (fetch_entsoe_reservoirs, ("reservoirs",), 3600),
         (fetch_fingrid_frequency, ("frequency",), 20),
         (fetch_spot_prices, ("prices",), 60),
         (fetch_power_outages, ("outages",), 300),
