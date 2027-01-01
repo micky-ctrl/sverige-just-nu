@@ -526,6 +526,32 @@
         </div>
       </div>
 
+      <!-- Panel 1b: Vattenmagasin (ENTSO-E A72) -->
+      <div class="glass-panel rounded-xl p-2 flex flex-col gap-1 shrink-0">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-200 leading-tight">Vattenmagasin</span>
+          <span id="res-total" class="text-[10px] font-mono-tech font-bold text-blue-300">— GWh</span>
+        </div>
+        <div class="grid grid-cols-4 gap-1 text-center font-mono-tech">
+          <div class="bg-slate-900/85 border border-slate-800 rounded py-1 px-1">
+            <div class="text-[8px] text-slate-400">SE1</div>
+            <div class="text-[10px] font-bold text-blue-300" id="res-SE1">—</div>
+          </div>
+          <div class="bg-slate-900/85 border border-slate-800 rounded py-1 px-1">
+            <div class="text-[8px] text-slate-400">SE2</div>
+            <div class="text-[10px] font-bold text-blue-300" id="res-SE2">—</div>
+          </div>
+          <div class="bg-slate-900/85 border border-slate-800 rounded py-1 px-1">
+            <div class="text-[8px] text-slate-400">SE3</div>
+            <div class="text-[10px] font-bold text-blue-300" id="res-SE3">—</div>
+          </div>
+          <div class="bg-slate-900/85 border border-slate-800 rounded py-1 px-1">
+            <div class="text-[8px] text-slate-400">SE4</div>
+            <div class="text-[10px] font-bold text-blue-300" id="res-SE4">—</div>
+          </div>
+        </div>
+      </div>
+
       <!-- Panel 2: Utlandsförbindelser & Sjökablar -->
       <div class="glass-panel rounded-xl p-2 flex flex-col gap-1 shrink-0">
         <div class="flex items-center justify-between border-b border-slate-800/90 pb-1">
@@ -751,6 +777,7 @@
       weatherTemps: { SE1: -6.2, SE2: -2.4, SE3: 1.8, SE4: 4.5 },
       weatherWinds: { SE1: null, SE2: null, SE3: null, SE4: null },
       weatherWarnings: [],
+      reservoirs: { SE1_mwh: null, SE2_mwh: null, SE3_mwh: null, SE4_mwh: null, total_mwh: null },
       frequency: 50.000,
       freqDeviationMhz: 0.0,
       freqHistory: [],
@@ -1088,6 +1115,9 @@
       }
       if (Array.isArray(weather.warnings)) {
         state.weatherWarnings = weather.warnings;
+      }
+      if (data.reservoirs && typeof data.reservoirs === 'object') {
+        state.reservoirs = { ...state.reservoirs, ...data.reservoirs };
       }
       if (data.data_quality && typeof data.data_quality === 'object') {
         state.dataQuality = data.data_quality;
@@ -1822,7 +1852,25 @@
       }
 
       updateWeatherWidget();
+      updateReservoirsWidget();
       updateInspectorCard(netExport);
+    }
+
+    function updateReservoirsWidget() {
+      const r = state.reservoirs || {};
+      const totalEl = document.getElementById('res-total');
+      if (totalEl) {
+        totalEl.textContent = typeof r.total_mwh === 'number'
+          ? `${formatInt(r.total_mwh / 1000)} GWh`
+          : '— GWh';
+      }
+      ['SE1', 'SE2', 'SE3', 'SE4'].forEach(zId => {
+        const el = document.getElementById(`res-${zId}`);
+        const val = r[`${zId}_mwh`];
+        if (el) {
+          el.textContent = typeof val === 'number' ? `${Math.round(val / 1000)}` : '—';
+        }
+      });
     }
 
     function updateWeatherWidget() {
