@@ -192,10 +192,10 @@
               <div id="tooltip-quality-list" class="pt-2 mt-1.5 border-t border-slate-800/80 space-y-1 text-[10px]">
                 <!-- Fylls dynamiskt av updateModeUI() -->
               </div>
+              <div id="tooltip-error-msg" class="text-[10px] text-amber-300/90 leading-snug pt-1.5 mt-1.5 border-t border-slate-800/80">
+                Ansluter till backend...
+              </div>
             </div>
-            <p id="tooltip-error-msg" class="text-[10px] text-amber-300/90 mt-2 pt-1.5 border-t border-slate-800/80">
-              Starta FastAPI-servern lokalt (uvicorn main:app --port 8000) för att strömma skarp data.
-            </p>
           </div>
         </div>
 
@@ -1834,27 +1834,38 @@
       });
 
       const warnBox = document.getElementById('smhi-warning-box');
-      const warnTxt = document.getElementById('smhi-warning-text');
-      const warnBadge = document.getElementById('smhi-warning-badge');
-      if (!warnBox || !warnTxt || !warnBadge) return;
+      if (!warnBox) return;
 
       if (state.weatherWarnings && state.weatherWarnings.length > 0) {
-        const w = state.weatherWarnings[0];
-        const extra = state.weatherWarnings.length > 1 ? ` (+${state.weatherWarnings.length - 1} till)` : '';
-        warnBox.className = 'bg-amber-950/55 border border-amber-500/45 rounded-md px-2 py-1 text-[9px] text-amber-200 flex items-center justify-between gap-1.5';
-        warnTxt.textContent = `⚠ ${w.event}: ${w.areas}${extra}`;
-        warnBadge.textContent = (w.severity || 'VARNING').toUpperCase();
-        warnBadge.className = 'font-mono-tech text-[8px] uppercase px-1 rounded bg-amber-500/25 text-amber-200 shrink-0';
+        const top3 = state.weatherWarnings.slice(0, 3);
+        const remaining = state.weatherWarnings.length - top3.length;
+        warnBox.className = 'bg-amber-950/55 border border-amber-500/45 rounded-md px-2 py-1.5 text-[9px] text-amber-200 flex flex-col gap-1';
+        warnBox.innerHTML = top3.map((w, idx) => {
+          const extra = (idx === top3.length - 1 && remaining > 0) ? ` (+${remaining} fler)` : '';
+          const sev = (w.severity || 'VARNING').toUpperCase();
+          return `
+            <div class="flex items-center justify-between gap-1.5 leading-tight">
+              <span class="truncate">⚠ ${w.event}: ${w.areas}${extra}</span>
+              <span class="font-mono-tech text-[8px] uppercase px-1 rounded bg-amber-500/25 text-amber-200 shrink-0">${sev}</span>
+            </div>
+          `;
+        }).join('');
       } else if (!state.isLiveActive && state.windPct >= 85) {
-        warnBox.className = 'bg-amber-950/55 border border-amber-500/45 rounded-md px-2 py-1 text-[9px] text-amber-200 flex items-center justify-between gap-1.5';
-        warnTxt.textContent = '⚠ Simulerad hård vind: Risk för nedreglering & lokala avbrott';
-        warnBadge.textContent = 'GUL';
-        warnBadge.className = 'font-mono-tech text-[8px] uppercase px-1 rounded bg-amber-500/25 text-amber-200 shrink-0';
+        warnBox.className = 'bg-amber-950/55 border border-amber-500/45 rounded-md px-2 py-1 text-[9px] text-amber-200 flex flex-col gap-0.5';
+        warnBox.innerHTML = `
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="truncate">⚠ Simulerad hård vind: Risk för nedreglering &amp; lokala avbrott</span>
+            <span class="font-mono-tech text-[8px] uppercase px-1 rounded bg-amber-500/25 text-amber-200 shrink-0">GUL</span>
+          </div>
+        `;
       } else {
-        warnBox.className = 'bg-emerald-950/35 border border-emerald-500/30 rounded-md px-2 py-1 text-[9px] text-emerald-300 flex items-center justify-between gap-1.5';
-        warnTxt.textContent = '✓ Inga aktiva SMHI-vädervarningar';
-        warnBadge.textContent = 'NORMAL';
-        warnBadge.className = 'font-mono-tech text-[8px] uppercase px-1 rounded bg-emerald-500/20 shrink-0';
+        warnBox.className = 'bg-emerald-950/35 border border-emerald-500/30 rounded-md px-2 py-1 text-[9px] text-emerald-300 flex flex-col gap-0.5';
+        warnBox.innerHTML = `
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="truncate">✓ Inga aktiva SMHI-vädervarningar</span>
+            <span class="font-mono-tech text-[8px] uppercase px-1 rounded bg-emerald-500/20 shrink-0">NORMAL</span>
+          </div>
+        `;
       }
     }
 
