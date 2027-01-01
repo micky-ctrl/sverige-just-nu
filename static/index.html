@@ -1274,7 +1274,7 @@
         const statusMap = {
           live: { text: 'LIVE • ENTSO-E & FINGRID', cls: 'bg-emerald-500/15 border-emerald-500/50 hover:border-emerald-400', dot: 'bg-emerald-400 live-dot', txt: 'text-emerald-300' },
           delayed: { text: 'FÖRDRÖJD • ENTSO-E', cls: 'bg-amber-500/15 border-amber-500/50 hover:border-amber-400', dot: 'bg-amber-400 sim-dot', txt: 'text-amber-300' },
-          partial: { text: 'DELVIS LIVE • ENTSO-E', cls: 'bg-sky-500/15 border-sky-500/50 hover:border-sky-400', dot: 'bg-sky-400 live-dot', txt: 'text-sky-300' },
+          partial: { text: 'LIVE • ENTSO-E', cls: 'bg-sky-500/15 border-sky-500/50 hover:border-sky-400', dot: 'bg-sky-400 live-dot', txt: 'text-sky-300' },
           missing: { text: 'DATA SAKNAS', cls: 'bg-rose-500/15 border-rose-500/50 hover:border-rose-400', dot: 'bg-rose-400', txt: 'text-rose-300' }
         };
         const st = statusMap[backendStatus] || statusMap.live;
