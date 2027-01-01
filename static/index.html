@@ -1868,7 +1868,7 @@
         const el = document.getElementById(`res-${zId}`);
         const val = r[`${zId}_mwh`];
         if (el) {
-          el.textContent = typeof val === 'number' ? `${Math.round(val / 1000)}` : '—';
+          el.textContent = typeof val === 'number' ? `${Math.round(val / 1000)} GWh` : '—';
         }
       });
     }
@@ -2203,6 +2203,86 @@
       return [nx, ny];
     }
 
+    function pointInPolygon(px, py, polygonPts, w, h) {
+      let inside = false;
+      for (let i = 0, j = polygonPts.length - 1; i < polygonPts.length; j = i++) {
+        const [xi, yi] = toMapPx(polygonPts[i][0], polygonPts[i][1], w, h);
+        const [xj, yj] = toMapPx(polygonPts[j][0], polygonPts[j][1], w, h);
+        const intersect = ((yi > py) !== (yj > py)) && (px < ((xj - xi) * (py - yi)) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function distToSegment(px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+      const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    }
+
+    function findEntityAtPoint(mx, my) {
+      const w = mapCssW;
+      const h = mapCssH;
+      if (w <= 0 || h <= 0) return null;
+
+      // 1. Strömavbrottspunkter
+      if (Array.isArray(state.outagePoints)) {
+        for (const pt of state.outagePoints) {
+          if (typeof pt.lat !== 'number' || typeof pt.lon !== 'number') continue;
+          const [nx, ny] = latLonToNorm(pt.lat, pt.lon);
+          const [ox, oy] = toMapPx(nx, ny, w, h);
+          if (Math.hypot(mx - ox, my - oy) <= 10) return pt;
+        }
+      }
+
+      // 2. Kraftverk (kärn-, vatten- och vindkraft)
+      for (const p of powerPlants) {
+        const [px, py] = toMapPx(p.x, p.y, w, h);
+        if (Math.hypot(mx - px, my - py) <= 13) return p;
+      }
+
+      // 3. Utlandsförbindelser & sjökablar
+      for (const cable of interconnectors) {
+        const [x1, y1] = toMapPx(cable.from[0], cable.from[1], w, h);
+        const [x2, y2] = toMapPx(cable.to[0], cable.to[1], w, h);
+        if (distToSegment(mx, my, x1, y1, x2, y2) <= 10) return cable;
+      }
+
+      // 4. Elområden (SE1–SE4)
+      for (const [zoneId, pts] of Object.entries(zonePolygons)) {
+        if (pointInPolygon(mx, my, pts, w, h)) return biddingZones[zoneId];
+      }
+
+      return null;
+    }
+
+    mapCanvas.addEventListener('mousemove', (e) => {
+      const rect = mapCanvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const found = findEntityAtPoint(mx, my);
+      state.hoveredEntity = found;
+      mapCanvas.style.cursor = found ? 'pointer' : 'default';
+      updateInspectorCard(state.netExportCurrent);
+    });
+
+    mapCanvas.addEventListener('click', (e) => {
+      const rect = mapCanvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const found = findEntityAtPoint(mx, my);
+      selectEntity(found);
+    });
+
+    mapCanvas.addEventListener('mouseleave', () => {
+      state.hoveredEntity = null;
+      mapCanvas.style.cursor = 'default';
+      updateInspectorCard(state.netExportCurrent);
+    });
+
     function drawMap() {
       if (mapCssW <= 0 || mapCssH <= 0) {
         resizeCanvases();
@@ -2279,132 +2359,215 @@
         }
       });
 
-      // Rita ut enskilda strömavbrott som pulserande röda punkter
-      state.outagePoints.forEach(op => {
-        const [nx, ny] = latLonToNorm(op.lat, op.lon);
-        const [ox, oy] = toMapPx(nx, ny, w, h);
-        const isHovered = (state.hoveredEntity && state.hoveredEntity.id === op.id) ||
-                          (state.selectedEntity && state.selectedEntity.id === op.id);
-        const pulse = 5 + Math.sin(animFrame * 0.1) * 2.5;
+      // Rita ut interna stamlinjer (Norr -> Söder) med animerade kraftflöden
+      const trunkRoutes = [
+        [zoneCenters.SE1, zoneCenters.SE2],
+        [zoneCenters.SE2, zoneCenters.SE3],
+        [zoneCenters.SE3, zoneCenters.SE4]
+      ];
+      trunkRoutes.forEach(([from, to]) => {
+        const [x1, y1] = toMapPx(from[0], from[1], w, h);
+        const [x2, y2] = toMapPx(to[0], to[1], w, h);
 
         mapCtx.beginPath();
-        mapCtx.arc(ox, oy, (isHovered ? 8 : pulse), 0, Math.PI * 2);
-        mapCtx.fillStyle = 'rgba(244, 63, 94, 0.28)';
-        mapCtx.fill();
-
-        mapCtx.beginPath();
-        mapCtx.arc(ox, oy, isHovered ? 4.5 : 3.2, 0, Math.PI * 2);
-        mapCtx.fillStyle = '#f43f5e';
-        mapCtx.strokeStyle = '#fecdd3';
-        mapCtx.lineWidth = 1;
-        mapCtx.fill();
+        mapCtx.moveTo(x1, y1);
+        mapCtx.lineTo(x2, y2);
+        mapCtx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+        mapCtx.lineWidth = 3;
         mapCtx.stroke();
+
+        // Rörliga flödespartiklar söderut
+        const dotCount = 3;
+        for (let i = 0; i < dotCount; i++) {
+          const t = ((animFrame * 0.008) + i / dotCount) % 1;
+          const dx = x1 + (x2 - x1) * t;
+          const dy = y1 + (y2 - y1) * t;
+          mapCtx.beginPath();
+          mapCtx.arc(dx, dy, 2.8, 0, Math.PI * 2);
+          mapCtx.fillStyle = '#67e8f9';
+          mapCtx.fill();
+        }
       });
 
-      if (state.showWeather && state.windPct > 5) {
-        const windSpeedMult = 0.001 + (state.windPct / 100) * 0.0045;
-        weatherParticles.forEach(wp => {
-          wp.x += wp.speed * windSpeedMult;
-          wp.y -= wp.speed * windSpeedMult * 0.35;
-          if (wp.x > 1) wp.x = 0;
-          if (wp.y < 0) wp.y = 1;
+      // Rita ut utlandsförbindelser & sjökablar
+      interconnectors.forEach(cable => {
+        const [x1, y1] = toMapPx(cable.from[0], cable.from[1], w, h);
+        const [x2, y2] = toMapPx(cable.to[0], cable.to[1], w, h);
+        const isMissing = cable.mw === null || cable.mw === undefined || cable.status === 'missing';
+        const isExp = !isMissing && cable.mw >= 0;
+        const isSel = (state.selectedEntity && state.selectedEntity.cable && state.selectedEntity.id === cable.id) ||
+                      (state.hoveredEntity && state.hoveredEntity.cable && state.hoveredEntity.id === cable.id);
 
-          const x1 = wp.x * w;
-          const y1 = wp.y * h;
-          const x2 = x1 + wp.len * w * (0.5 + state.windPct / 100);
-          const y2 = y1 - wp.len * h * 0.25;
+        mapCtx.beginPath();
+        mapCtx.moveTo(x1, y1);
+        mapCtx.lineTo(x2, y2);
+        mapCtx.setLineDash([4, 4]);
+        mapCtx.strokeStyle = isMissing
+          ? 'rgba(148, 163, 184, 0.35)'
+          : (isExp ? (isSel ? '#22d3ee' : 'rgba(34, 211, 238, 0.65)') : (isSel ? '#fbbf24' : 'rgba(251, 191, 36, 0.65)'));
+        mapCtx.lineWidth = isSel ? 2.6 : 1.5;
+        mapCtx.stroke();
+        mapCtx.setLineDash([]);
+
+        if (!isMissing && Math.abs(cable.mw) > 10) {
+          const t = (animFrame * 0.012) % 1;
+          const dirT = isExp ? t : (1 - t);
+          const fx = x1 + (x2 - x1) * dirT;
+          const fy = y1 + (y2 - y1) * dirT;
+          mapCtx.beginPath();
+          mapCtx.arc(fx, fy, 2.5, 0, Math.PI * 2);
+          mapCtx.fillStyle = isExp ? '#22d3ee' : '#fbbf24';
+          mapCtx.fill();
+        }
+
+        // Etikett vid kabelns ände
+        mapCtx.font = isSel ? '700 10px "Inter", sans-serif' : '600 9px "Inter", sans-serif';
+        mapCtx.fillStyle = isSel ? '#f8fafc' : '#cbd5e1';
+        mapCtx.textAlign = x2 < x1 ? 'right' : (x2 > x1 ? 'left' : 'center');
+        const labelPadX = x2 < x1 ? -6 : (x2 > x1 ? 6 : 0);
+        const labelPadY = y2 > y1 + 20 ? 12 : 3;
+        const valTxt = isMissing ? '—' : formatMW(cable.mw, true);
+        mapCtx.fillText(`${cable.name} (${valTxt})`, x2 + labelPadX, y2 + labelPadY);
+      });
+
+      // Rita ut kärnkraft, vattenkraft & vindkraftsparker
+      powerPlants.forEach(p => {
+        const [px, py] = toMapPx(p.x, p.y, w, h);
+        const isSel = (state.selectedEntity && state.selectedEntity.id === p.id) ||
+                      (state.hoveredEntity && state.hoveredEntity.id === p.id);
+
+        if (p.type === 'wind' && state.curtailmentActive && (p.zone === 'SE1' || p.zone === 'SE2')) {
+          mapCtx.beginPath();
+          mapCtx.arc(px, py, 12 + Math.sin(animFrame * 0.08) * 1.5, 0, Math.PI * 2);
+          mapCtx.strokeStyle = 'rgba(192, 132, 252, 0.8)';
+          mapCtx.lineWidth = 1.6;
+          mapCtx.stroke();
+        }
+
+        if (p.type === 'wind') {
+          // Roterande vindkraftverk (hastighet följer vindstyrkan)
+          const r = isSel ? 9.5 : 7.5;
+          const rotSpeed = 0.015 + (Math.max(5, state.windPct) / 100) * 0.085;
+          const baseAngle = animFrame * rotSpeed;
+
+          mapCtx.save();
+          mapCtx.translate(px, py);
+          mapCtx.strokeStyle = isSel ? '#ecfeff' : '#67e8f9';
+          mapCtx.lineWidth = isSel ? 2.1 : 1.7;
+          mapCtx.lineCap = 'round';
+
+          for (let i = 0; i < 3; i++) {
+            const a = baseAngle + (i * Math.PI * 2) / 3;
+            mapCtx.beginPath();
+            mapCtx.moveTo(0, 0);
+            mapCtx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+            mapCtx.stroke();
+          }
+
+          // Navet i mitten
+          mapCtx.beginPath();
+          mapCtx.arc(0, 0, isSel ? 2.4 : 1.8, 0, Math.PI * 2);
+          mapCtx.fillStyle = '#22d3ee';
+          mapCtx.fill();
+          mapCtx.restore();
+        } else if (p.type === 'nuclear') {
+          // Minimalistisk atomsymbol (3 omloppsbanor + kärna)
+          const rx = isSel ? 10 : 8;
+          const ry = isSel ? 4.2 : 3.3;
+          const rot = animFrame * 0.008;
+
+          mapCtx.save();
+          mapCtx.translate(px, py);
+          mapCtx.strokeStyle = isSel ? '#fdf4ff' : '#e879f9';
+          mapCtx.lineWidth = isSel ? 1.8 : 1.3;
+
+          for (let i = 0; i < 3; i++) {
+            mapCtx.save();
+            mapCtx.rotate(rot + (i * Math.PI) / 3);
+            mapCtx.beginPath();
+            mapCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+            mapCtx.stroke();
+            mapCtx.restore();
+          }
+
+          mapCtx.beginPath();
+          mapCtx.arc(0, 0, isSel ? 2.6 : 2.0, 0, Math.PI * 2);
+          mapCtx.fillStyle = '#f0abfc';
+          mapCtx.fill();
+          mapCtx.restore();
+        } else {
+          // Stilren vattendroppe för vattenkraft
+          const s = isSel ? 1.25 : 1.0;
+
+          mapCtx.save();
+          mapCtx.translate(px, py);
+          mapCtx.scale(s, s);
+          mapCtx.beginPath();
+          mapCtx.moveTo(0, -7.5);
+          mapCtx.bezierCurveTo(5.5, -1, 6.2, 4.2, 0, 7.2);
+          mapCtx.bezierCurveTo(-6.2, 4.2, -5.5, -1, 0, -7.5);
+          mapCtx.closePath();
+          mapCtx.fillStyle = '#3b82f6';
+          mapCtx.fill();
+          mapCtx.strokeStyle = isSel ? '#eff6ff' : '#93c5fd';
+          mapCtx.lineWidth = isSel ? 1.6 : 1.2;
+          mapCtx.stroke();
+
+          // Liten ljusreflex inuti droppen
+          mapCtx.beginPath();
+          mapCtx.arc(-1.8, 2.2, 1.3, 0, Math.PI * 2);
+          mapCtx.fillStyle = 'rgba(219, 234, 254, 0.7)';
+          mapCtx.fill();
+          mapCtx.restore();
+        }
+      });
+
+      // Rita ut aktiva strömavbrottspunkter på kartan
+      if (Array.isArray(state.outagePoints) && state.outagePoints.length > 0) {
+        state.outagePoints.forEach(pt => {
+          if (typeof pt.lat !== 'number' || typeof pt.lon !== 'number') return;
+          const [nx, ny] = latLonToNorm(pt.lat, pt.lon);
+          const [ox, oy] = toMapPx(nx, ny, w, h);
+          const pulse = 4.5 + Math.sin(animFrame * 0.12) * 1.5;
+
+          mapCtx.beginPath();
+          mapCtx.arc(ox, oy, pulse + 2, 0, Math.PI * 2);
+          mapCtx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+          mapCtx.fill();
+
+          mapCtx.beginPath();
+          mapCtx.arc(ox, oy, 3.2, 0, Math.PI * 2);
+          mapCtx.fillStyle = '#f43f5e';
+          mapCtx.strokeStyle = '#ffe4e6';
+          mapCtx.lineWidth = 1;
+          mapCtx.fill();
+          mapCtx.stroke();
+        });
+      }
+
+      // Väderpartiklar (vindstreck) när väderlagret är PÅ
+      if (state.showWeather && state.windPct > 10) {
+        const speedFactor = 0.002 + (state.windPct / 100) * 0.008;
+        weatherParticles.forEach(p => {
+          p.x = (p.x + speedFactor * p.speed) % 1;
+          p.y = (p.y + speedFactor * p.speed * 0.32) % 1;
+          const x1 = p.x * w;
+          const y1 = p.y * h;
+          const x2 = x1 + p.len * w * (0.4 + state.windPct / 160);
+          const y2 = y1 + p.len * h * 0.16;
 
           mapCtx.beginPath();
           mapCtx.moveTo(x1, y1);
           mapCtx.lineTo(x2, y2);
-          mapCtx.strokeStyle = `rgba(186, 230, 253, ${wp.alpha * (state.windPct / 100)})`;
-          mapCtx.lineWidth = 1.1;
+          mapCtx.strokeStyle = `rgba(125, 211, 252, ${p.alpha})`;
+          mapCtx.lineWidth = 1;
           mapCtx.stroke();
         });
       }
     }
 
-    function hitTestMap(clientX, clientY) {
-      const rect = mapCanvas.getBoundingClientRect();
-      const mx = clientX - rect.left;
-      const my = clientY - rect.top;
-      const w = rect.width;
-      const h = rect.height;
-
-      for (const op of state.outagePoints) {
-        const [nx, ny] = latLonToNorm(op.lat, op.lon);
-        const [ox, oy] = toMapPx(nx, ny, w, h);
-        if (Math.hypot(mx - ox, my - oy) < 14) {
-          return op;
-        }
-      }
-
-      for (const p of powerPlants) {
-        const [px, py] = toMapPx(p.x, p.y, w, h);
-        if (Math.hypot(mx - px, my - py) < 16) {
-          return p;
-        }
-      }
-
-      for (const cable of interconnectors) {
-        const [x1, y1] = toMapPx(cable.from[0], cable.from[1], w, h);
-        const [x2, y2] = toMapPx(cable.to[0], cable.to[1], w, h);
-        if (Math.hypot(mx - x2, my - y2) < 26 || distToSegment(mx, my, x1, y1, x2, y2) < 12) {
-          return cable;
-        }
-      }
-
-      for (const [zoneId, pts] of Object.entries(zonePolygons)) {
-        const polyPx = pts.map(([nx, ny]) => toMapPx(nx, ny, w, h));
-        if (pointInPolygon([mx, my], polyPx)) {
-          return biddingZones[zoneId];
-        }
-      }
-      return null;
-    }
-
-    function distToSegment(px, py, x1, y1, x2, y2) {
-      const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
-      if (l2 === 0) return Math.hypot(px - x1, py - y1);
-      let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
-      t = Math.max(0, Math.min(1, t));
-      return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
-    }
-
-    function pointInPolygon(point, vs) {
-      const x = point[0], y = point[1];
-      let inside = false;
-      for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
-        const xi = vs[i][0], yi = vs[i][1];
-        const xj = vs[j][0], yj = vs[j][1];
-        const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi + 0.00001) + xi);
-        if (intersect) inside = !inside;
-      }
-      return inside;
-    }
-
-    mapCanvas.addEventListener('mousemove', e => {
-      const hit = hitTestMap(e.clientX, e.clientY);
-      state.hoveredEntity = hit;
-      mapCanvas.style.cursor = hit ? 'pointer' : 'crosshair';
-      updateInspectorCard(state.netExportCurrent);
-    });
-
-    mapCanvas.addEventListener('mouseleave', () => {
-      state.hoveredEntity = null;
-      updateInspectorCard(state.netExportCurrent);
-    });
-
-    mapCanvas.addEventListener('click', e => {
-      const hit = hitTestMap(e.clientX, e.clientY);
-      state.selectedEntity = hit;
-      updateInspectorCard(state.netExportCurrent);
-    });
-
-    // =========================================================================
-    // 6. FREKVENSOSCILLOSKOP (50,00 HZ)
-    // =========================================================================
     function drawFrequencyGraph() {
+      if (!freqCanvas) return;
       if (freqCssW <= 0 || freqCssH <= 0) {
         resizeCanvases();
       }
@@ -2414,62 +2577,40 @@
 
       freqCtx.clearRect(0, 0, w, h);
 
-      const minF = 49.82;
-      const maxF = 50.18;
-      const freqToY = f => h - ((f - minF) / (maxF - minF)) * h;
+      const midY = h / 2;
+      const scaleY = (h * 0.42) / 0.12; // ±0,12 Hz fyller grafen
 
-      const yHigh = freqToY(50.10);
-      const yMid = freqToY(50.00);
-      const yLow = freqToY(49.90);
+      // Normalband (±0,10 Hz)
+      const bandTop = midY - 0.10 * scaleY;
+      const bandBot = midY + 0.10 * scaleY;
+      freqCtx.fillStyle = 'rgba(16, 185, 129, 0.08)';
+      freqCtx.fillRect(0, bandTop, w, bandBot - bandTop);
 
-      freqCtx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+      // 50,00 Hz mittlinje
+      freqCtx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
       freqCtx.setLineDash([3, 3]);
-      freqCtx.lineWidth = 1;
       freqCtx.beginPath();
-      freqCtx.moveTo(0, yHigh);
-      freqCtx.lineTo(w, yHigh);
-      freqCtx.moveTo(0, yLow);
-      freqCtx.lineTo(w, yLow);
+      freqCtx.moveTo(0, midY);
+      freqCtx.lineTo(w, midY);
       freqCtx.stroke();
       freqCtx.setLineDash([]);
 
-      freqCtx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
-      freqCtx.beginPath();
-      freqCtx.moveTo(0, yMid);
-      freqCtx.lineTo(w, yMid);
-      freqCtx.stroke();
+      const pts = state.freqHistory;
+      if (!pts || pts.length < 2) return;
 
-      freqCtx.font = '9px "JetBrains Mono", monospace';
-      freqCtx.fillStyle = 'rgba(251, 191, 36, 0.75)';
-      freqCtx.fillText('50,10', 6, yHigh - 3);
-      freqCtx.fillStyle = 'rgba(148, 163, 184, 0.75)';
-      freqCtx.fillText('50,00', 6, yMid - 3);
-      freqCtx.fillStyle = 'rgba(251, 191, 36, 0.75)';
-      freqCtx.fillText('49,90', 6, yLow - 3);
-
-      const hist = state.freqHistory;
-      if (hist.length < 2) return;
-
-      const isDev = Math.abs(state.frequency - 50.00) >= 0.08;
-      const lineColor = isDev ? '#fbbf24' : '#34d399';
+      const latest = pts[pts.length - 1];
+      const isWarn = Math.abs(latest - 50.0) >= 0.08;
 
       freqCtx.beginPath();
-      hist.forEach((f, idx) => {
-        const x = (idx / (hist.length - 1)) * (w - 12);
-        const y = freqToY(f);
+      pts.forEach((hz, idx) => {
+        const x = (idx / (pts.length - 1)) * w;
+        const y = Math.max(3, Math.min(h - 3, midY - (hz - 50.0) * scaleY));
         if (idx === 0) freqCtx.moveTo(x, y);
         else freqCtx.lineTo(x, y);
       });
-      freqCtx.strokeStyle = lineColor;
-      freqCtx.lineWidth = 2;
+      freqCtx.strokeStyle = isWarn ? '#fbbf24' : '#34d399';
+      freqCtx.lineWidth = 1.8;
       freqCtx.stroke();
-
-      const lastX = w - 12;
-      const lastY = freqToY(hist[hist.length - 1]);
-      freqCtx.beginPath();
-      freqCtx.arc(lastX, lastY, 3.5, 0, Math.PI * 2);
-      freqCtx.fillStyle = lineColor;
-      freqCtx.fill();
     }
 
     function drawPriceHistoryGraph() {
@@ -2486,77 +2627,58 @@
       const pts = state.priceHistory72h;
       if (!pts || pts.length < 2) return;
 
-      const values = pts.map(p => p.ore);
-      const minVal = Math.min(...values);
-      const maxVal = Math.max(...values);
-      const midVal = (minVal + maxVal) / 2;
+      let minVal = pts[0].ore;
+      let maxVal = pts[0].ore;
+      pts.forEach(p => {
+        if (p.ore < minVal) minVal = p.ore;
+        if (p.ore > maxVal) maxVal = p.ore;
+      });
 
       const rangeEl = document.getElementById('price-hist-range');
       if (rangeEl) {
-        rangeEl.textContent = `${Math.round(minVal)}–${Math.round(maxVal)} öre`;
+        rangeEl.textContent = `Min ${Math.round(minVal)} • Max ${Math.round(maxVal)}`;
       }
 
-      const padLeft = 30;
-      const padRight = 8;
-      const padTop = 7;
-      const padBottom = 6;
+      const padLeft = 26;
+      const padRight = 6;
+      const padTop = 10;
+      const padBottom = 10;
       const plotW = Math.max(10, w - padLeft - padRight);
-      const span = Math.max(5, maxVal - minVal);
-      const valToY = v => (h - padBottom) - ((v - minVal) / span) * (h - padTop - padBottom);
+      const plotH = Math.max(10, h - padTop - padBottom);
+      const span = Math.max(10, maxVal - minVal);
+      const yMin = Math.max(0, minVal - span * 0.12);
+      const yMax = maxVal + span * 0.12;
+      const valToY = v => padTop + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
 
-      // Horisontella stödlinjer & Y-axelvärden (Max, Medel och Min)
-      const yTicks = [
-        { val: maxVal, y: valToY(maxVal) },
-        { val: midVal, y: valToY(midVal) },
-        { val: minVal, y: valToY(minVal) }
-      ];
-
+      // Y-axelvärden
       priceCtx.font = '8px "JetBrains Mono", monospace';
       priceCtx.textAlign = 'right';
       priceCtx.textBaseline = 'middle';
-
-      yTicks.forEach(tick => {
-        priceCtx.strokeStyle = 'rgba(167, 139, 250, 0.22)';
-        priceCtx.setLineDash([2, 3]);
-        priceCtx.lineWidth = 1;
+      [maxVal, (maxVal + minVal) / 2, minVal].forEach(val => {
+        const y = valToY(val);
+        priceCtx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        priceCtx.setLineDash([2, 2]);
         priceCtx.beginPath();
-        priceCtx.moveTo(padLeft, tick.y);
-        priceCtx.lineTo(w - padRight, tick.y);
+        priceCtx.moveTo(padLeft, y);
+        priceCtx.lineTo(w - padRight, y);
         priceCtx.stroke();
         priceCtx.setLineDash([]);
 
-        priceCtx.fillStyle = 'rgba(221, 214, 254, 0.9)';
-        priceCtx.fillText(`${Math.round(tick.val)}`, padLeft - 4, tick.y);
+        priceCtx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+        priceCtx.fillText(`${Math.round(val)}`, padLeft - 3, y);
       });
 
-      // Vertikala dygnslinjer (-48h, -24h)
-      priceCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-      priceCtx.setLineDash([2, 3]);
-      priceCtx.lineWidth = 1;
-      [1 / 3, 2 / 3].forEach(frac => {
-        const gx = Math.round(padLeft + plotW * frac);
-        priceCtx.beginPath();
-        priceCtx.moveTo(gx, 0);
-        priceCtx.lineTo(gx, h);
-        priceCtx.stroke();
-      });
-      priceCtx.setLineDash([]);
-
-      // Yta under priskurvan
-      const areaGrad = priceCtx.createLinearGradient(0, 0, 0, h);
-      areaGrad.addColorStop(0, 'rgba(167, 139, 250, 0.34)');
-      areaGrad.addColorStop(1, 'rgba(167, 139, 250, 0.02)');
+      // Fylld area under kurvan
+      const areaGrad = priceCtx.createLinearGradient(0, padTop, 0, h);
+      areaGrad.addColorStop(0, 'rgba(196, 181, 253, 0.28)');
+      areaGrad.addColorStop(1, 'rgba(196, 181, 253, 0.0)');
 
       priceCtx.beginPath();
+      priceCtx.moveTo(padLeft, h);
       pts.forEach((p, idx) => {
         const x = padLeft + (idx / (pts.length - 1)) * plotW;
         const y = valToY(p.ore);
-        if (idx === 0) {
-          priceCtx.moveTo(x, h);
-          priceCtx.lineTo(x, y);
-        } else {
-          priceCtx.lineTo(x, y);
-        }
+        priceCtx.lineTo(x, y);
       });
       priceCtx.lineTo(padLeft + plotW, h);
       priceCtx.closePath();
