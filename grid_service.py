@@ -24,13 +24,14 @@ FINGRID_FREQ_URL = "https://data.fingrid.fi/api/datasets/177/data?pageSize=5"
 ENTSOE_API_URL = "https://web-api.tp.entsoe.eu/api"
 ELPRISJUSTNU_URL = "https://www.elprisetjustnu.se/api/v1/prices/{year}/{month}-{day}_{zone}.json"
 SMHI_METOBS_TEMP_URL = "https://opendata-download-metobs.smhi.se/api/version/1.0/parameter/1/station/{station}/period/latest-hour/data.json"
+SMHI_METOBS_WIND_URL = "https://opendata-download-metobs.smhi.se/api/version/1.0/parameter/4/station/{station}/period/latest-hour/data.json"
 SMHI_WARNINGS_URL = "https://opendata-download-warnings.smhi.se/ibww/api/version/1/warning.json"
 
 SMHI_STATIONS = {
-    "SE1": ("162860", "Luleå-Kallax"),
-    "SE2": ("137260", "Sundsvall-Midlanda"),
-    "SE3": ("98230", "Stockholm-Observatorielunden"),
-    "SE4": ("52350", "Malmö"),
+    "SE1": [("162860", "Luleå-Kallax"), ("180940", "Kiruna")],
+    "SE2": [("137260", "Sundsvall-Midlanda"), ("134110", "Östersund")],
+    "SE3": [("98230", "Stockholm"), ("71420", "Göteborg")],
+    "SE4": [("52350", "Malmö"), ("65090", "Kalmar")],
 }
 
 EIC_ZONES = {
@@ -109,6 +110,8 @@ grid_state: dict[str, Any] = {
     "cost_since_midnight_msek": None,
     "weather": {
         "temperatures_c": {"SE1": None, "SE2": None, "SE3": None, "SE4": None},
+        "winds_ms": {"SE1": None, "SE2": None, "SE3": None, "SE4": None},
+        "stations": [],
         "warnings": [],
     },
     "prices_ore_kwh": {
@@ -572,32 +575,71 @@ async def fetch_fingrid_frequency(client: httpx.AsyncClient) -> bool:
 
 
 async def fetch_smhi_weather(client: httpx.AsyncClient) -> None:
-    """Hämtar temperaturer per elområde och aktiva vädervarningar från SMHI Öppna Data."""
-    temps: dict[str, float] = {}
-    stamps = {}
-    for zone, (station_id, _city) in SMHI_STATIONS.items():
-        try:
-            r = await client.get(SMHI_METOBS_TEMP_URL.format(station=station_id), timeout=8.0)
-            if r.status_code == 200:
-                vals = r.json().get("value") or []
-                if vals:
-                    last = max(vals, key=lambda x: x["date"])
-                    stamp = datetime.fromtimestamp(last["date"] / 1000, UTC)
-                    if stamp <= _now():
-                        temps[zone] = round(_number(last["value"]), 1)
-                        stamps[zone] = stamp
-        except Exception:
-            continue
+    """Hämtar temperatur & vindhastighet från 2 SMHI-stationer per elområde samt varningar."""
+    temps_avg: dict[str, float] = {}
+    winds_avg: dict[str, float] = {}
+    station_points: list[dict[str, Any]] = []
+    stamps: dict[str, datetime] = {}
 
-    if temps:
-        grid_state["weather"]["temperatures_c"].update(temps)
+    for zone, station_list in SMHI_STATIONS.items():
+        z_temps: list[float] = []
+        z_winds: list[float] = []
+        z_stamps: list[datetime] = []
+        for station_id, city in station_list:
+            t_val = None
+            w_val = None
+            try:
+                rt = await client.get(SMHI_METOBS_TEMP_URL.format(station=station_id), timeout=8.0)
+                if rt.status_code == 200:
+                    vals = rt.json().get("value") or []
+                    if vals:
+                        last = max(vals, key=lambda x: x["date"])
+                        stamp = datetime.fromtimestamp(last["date"] / 1000, UTC)
+                        if stamp <= _now():
+                            t_val = round(_number(last["value"]), 1)
+                            z_temps.append(t_val)
+                            z_stamps.append(stamp)
+            except Exception:
+                pass
+            try:
+                rw_ind = await client.get(SMHI_METOBS_WIND_URL.format(station=station_id), timeout=8.0)
+                if rw_ind.status_code == 200:
+                    vals = rw_ind.json().get("value") or []
+                    if vals:
+                        last = max(vals, key=lambda x: x["date"])
+                        stamp = datetime.fromtimestamp(last["date"] / 1000, UTC)
+                        if stamp <= _now():
+                            w_val = round(_number(last["value"]), 1)
+                            z_winds.append(w_val)
+                            z_stamps.append(stamp)
+            except Exception:
+                pass
+            if t_val is not None or w_val is not None:
+                station_points.append({
+                    "zone": zone, "id": station_id, "name": city,
+                    "temp_c": t_val, "wind_ms": w_val,
+                })
+        if z_temps:
+            temps_avg[zone] = round(sum(z_temps) / len(z_temps), 1)
+        if z_winds:
+            winds_avg[zone] = round(sum(z_winds) / len(z_winds), 1)
+        if z_stamps:
+            stamps[zone] = min(z_stamps)
+
+    if temps_avg:
+        grid_state["weather"]["temperatures_c"].update(temps_avg)
+    if winds_avg:
+        grid_state["weather"]["winds_ms"].update(winds_avg)
+    if station_points:
+        grid_state["weather"]["stations"] = station_points
+    if stamps:
         grid_state["weather"].setdefault("timestamps_utc", {}).update(
             {z: t.isoformat() for z, t in stamps.items()}
         )
-    if len(temps) == len(SMHI_STATIONS):
-        _success("weather", min(stamps.values()), "Temperatur, äldsta observationen")
+    if len(temps_avg) == len(SMHI_STATIONS):
+        _success("weather", min(stamps.values()), "Medeltemperatur & vind, 2 stationer per område")
     else:
-        _failed("weather", f"Temperaturer från {len(temps)}/4 stationer")
+        _failed("weather", f"Väderdata från {len(temps_avg)}/4 områden")
 
     grid_state["weather"]["warnings_fetch_ok"] = False
     try:
