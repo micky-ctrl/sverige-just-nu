@@ -1794,7 +1794,9 @@
         `;
       }).join('');
 
-  const capObj = data && data.transfer_capacity_mw ? data.transfer_capacity_mw : {};
+      const capObj = (typeof data !== 'undefined' && data && data.transfer_capacity_mw)
+        ? data.transfer_capacity_mw
+        : {};
       const snitt2Cap = (typeof capObj.SE2_SE3 === 'number' && capObj.SE2_SE3 > 0)
         ? Math.round(capObj.SE2_SE3)
         : 7300;
