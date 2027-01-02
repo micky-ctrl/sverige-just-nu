@@ -615,7 +615,7 @@ async def fetch_entsoe_generation_units(client: httpx.AsyncClient) -> bool:
         "processType": "A16",
         "in_Domain": EIC_ZONES["SE3"],
         "psrType": "B14",  # Nuclear
-        "periodStart": (now - timedelta(hours=3)).strftime("%Y%m%d%H00"),
+        "periodStart": (now - timedelta(hours=24)).strftime("%Y%m%d%H00"),
         "periodEnd": now.strftime("%Y%m%d%H00"),
     }
     try:
