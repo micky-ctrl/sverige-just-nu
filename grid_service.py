@@ -684,8 +684,13 @@ async def fetch_entsoe_generation_units(client: httpx.AsyncClient) -> bool:
             _success("generation_units", latest, f"A73, {len(unit_totals)} reaktorer")
             return True
 
-        sample = ", ".join(seen_names[:5]) if seen_names else "inga TimeSeries-namn i XML"
-        _failed("generation_units", f"A73 saknade matchande reaktorer ({sample})")
+        ts_count = len(list(root.iter("TimeSeries")))
+        reason_txt = (root.findtext(".//Reason/text") or "").strip()
+        if reason_txt:
+            _failed("generation_units", f"A73 ({root.tag}): {reason_txt}")
+        else:
+            sample = ", ".join(seen_names[:5]) if seen_names else f"root={root.tag}, ts={ts_count}"
+            _failed("generation_units", f"A73 saknade matchande reaktorer ({sample})")
         return False
     except Exception as exc:
         _failed("generation_units", f"A73 {type(exc).__name__}")
