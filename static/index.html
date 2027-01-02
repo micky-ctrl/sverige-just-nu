@@ -1794,8 +1794,13 @@
         `;
       }).join('');
 
-     const snitt2 = balanceVerified
-        ? Math.max(0, Math.min(7300, biddingZones.SE1.net + biddingZones.SE2.net - 1800))
+   const hasZoneFlow =
+        biddingZones.SE1.prod > 0 && biddingZones.SE1.cons > 0 &&
+        biddingZones.SE2.prod > 0 && biddingZones.SE2.cons > 0;
+      const se1Net = balanceVerified ? biddingZones.SE1.net : (biddingZones.SE1.prod - biddingZones.SE1.cons);
+      const se2Net = balanceVerified ? biddingZones.SE2.net : (biddingZones.SE2.prod - biddingZones.SE2.cons);
+      const snitt2 = hasZoneFlow
+        ? Math.max(0, Math.min(7300, Math.round(se1Net + se2Net - 1800)))
         : null;
       const snitt2Pct = snitt2 !== null ? Math.round((snitt2 / 7300) * 100) : 0;
       const priceSpread = biddingZones.SE4.priceOre - biddingZones.SE1.priceOre;
@@ -1806,7 +1811,7 @@
       }
       document.getElementById('snitt2-flow').textContent = snitt2 !== null ? formatMW(snitt2) : '—';
       document.getElementById('snitt2-bar').style.width = `${snitt2Pct}%`;
-      document.getElementById('snitt2-pct').textContent = snitt2 !== null ? `${snitt2Pct} % utnyttjad` : 'Inväntar balans';
+      document.getElementById('snitt2-pct').textContent = snitt2 !== null ? `${snitt2Pct} % utnyttjad` : 'Inväntar data';
 
       const interEl = document.getElementById('interconnectors-strip');
       if (interEl) {
