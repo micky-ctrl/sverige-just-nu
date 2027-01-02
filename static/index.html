@@ -1794,30 +1794,20 @@
         `;
       }).join('');
 
-      const capObj = (typeof data !== 'undefined' && data && data.transfer_capacity_mw)
-        ? data.transfer_capacity_mw
-        : {};
-      const snitt2Cap = (typeof capObj.SE2_SE3 === 'number' && capObj.SE2_SE3 > 0)
-        ? Math.round(capObj.SE2_SE3)
-        : 7300;
       const hasZoneFlow =
         biddingZones.SE1.prod > 0 && biddingZones.SE1.cons > 0 &&
         biddingZones.SE2.prod > 0 && biddingZones.SE2.cons > 0;
       const se1Net = balanceVerified ? biddingZones.SE1.net : (biddingZones.SE1.prod - biddingZones.SE1.cons);
       const se2Net = balanceVerified ? biddingZones.SE2.net : (biddingZones.SE2.prod - biddingZones.SE2.cons);
       const snitt2 = hasZoneFlow
-        ? Math.max(0, Math.min(snitt2Cap, Math.round(se1Net + se2Net - 1800)))
+        ? Math.max(0, Math.min(7300, Math.round(se1Net + se2Net - 1800)))
         : null;
-      const snitt2Pct = snitt2 !== null ? Math.round((snitt2 / snitt2Cap) * 100) : 0;
+      const snitt2Pct = snitt2 !== null ? Math.round((snitt2 / 7300) * 100) : 0;
       const priceSpread = biddingZones.SE4.priceOre - biddingZones.SE1.priceOre;
       state.curtailmentActive = (snitt2 !== null && snitt2Pct >= 82) || (state.windPct >= 75 && priceSpread >= 35);
       const curtBadge = document.getElementById('curtailment-badge');
       if (curtBadge) {
         curtBadge.classList.toggle('hidden', !state.curtailmentActive);
-      }
-      const snitt2CapEl = document.getElementById('snitt2-cap');
-      if (snitt2CapEl) {
-        snitt2CapEl.textContent = `Kapacitet: ${snitt2Cap.toLocaleString('sv-SE')} MW`;
       }
       document.getElementById('snitt2-flow').textContent = snitt2 !== null ? formatMW(snitt2) : '—';
       document.getElementById('snitt2-bar').style.width = `${snitt2Pct}%`;
