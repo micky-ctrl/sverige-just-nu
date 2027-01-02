@@ -123,13 +123,6 @@ grid_state: dict[str, Any] = {
         "timestamp_utc": None,
         "source": "ENTSO-E A72",
     },
-    "transfer_capacity_mw": {
-        "SE1_SE2": None,
-        "SE2_SE3": None,  # Snitt 2
-        "SE3_SE4": None,
-        "timestamp_utc": None,
-        "source": "ENTSO-E A61",
-    },
     "prices_ore_kwh": {
         "SE1": None,
         "SE2": None,
@@ -182,8 +175,6 @@ grid_state: dict[str, Any] = {
         "outages": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "Ellevio / Vattenfall / E.ON", "note": "Inväntar första svar"},
         "weather": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "SMHI Öppna Data", "note": "Inväntar första svar"},
         "reservoirs": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "ENTSO-E A72", "note": "Inväntar första svar"},
-        "transfer_capacity": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "ENTSO-E A61", "note": "Inväntar första svar"},
-        "generation_units": {"status": "missing", "age_seconds": None, "timestamp_utc": None, "source": "ENTSO-E A73", "note": "Inväntar första svar"},
     },
     "sources": {
         "svk_controlroom": "Ersatt av ENTSO-E Transparency API (dokumenterad öppen källa)",
@@ -207,7 +198,7 @@ STOCKHOLM = ZoneInfo("Europe/Stockholm")
 MAX_AGE = {
     "production": 3600, "consumption": 3600, "interconnectors": 3600,
     "prices": 1800, "frequency": 180, "outages": 1800, "weather": 5400,
-    "reservoirs": 14 * 86400, "transfer_capacity": 7200, "generation_units": 3600,
+    "reservoirs": 14 * 86400,
     "Forsmark": 1800, "Ringhals": 1800, "Oskarshamn": 1800,
 }
 CORE = ("production", "consumption", "interconnectors")
@@ -600,169 +591,6 @@ async def fetch_entsoe_reservoirs(client: httpx.AsyncClient) -> bool:
         return True
 
     _failed("reservoirs", errors[0] if errors else "A72 saknar data")
-    return False
-
-
-async def fetch_entsoe_generation_units(client: httpx.AsyncClient) -> bool:
-    """Hämtar faktisk realtidsproduktion per enskild kärnkraftsreaktor (DocumentType A73) i SE3."""
-    if not ENTSOE_API_KEY:
-        _failed("generation_units", "ENTSOE_API_KEY saknas")
-        return False
-    now = _now()
-    params = {
-        "securityToken": ENTSOE_API_KEY,
-        "documentType": "A73",
-        "processType": "A16",
-        "in_Domain": EIC_ZONES["SE3"],
-        "psrType": "B14",  # Nuclear
-        "periodStart": (now - timedelta(hours=24)).strftime("%Y%m%d%H00"),
-        "periodEnd": now.strftime("%Y%m%d%H00"),
-    }
-    try:
-        resp = await client.get(ENTSOE_API_URL, params=params, timeout=25.0)
-        if resp.status_code != 200:
-            _failed("generation_units", f"A73 HTTP {resp.status_code}")
-            return False
-        root = ET.fromstring(resp.content)
-        for el in root.iter():
-            el.tag = el.tag.rsplit("}", 1)[-1]
-
-        unit_patterns = {
-            "F1": re.compile(r"(forsmark\s*(?:1|block\s*1|g1[12]))|\bF1\b", re.I),
-            "F2": re.compile(r"(forsmark\s*(?:2|block\s*2|g2[12]))|\bF2\b", re.I),
-            "F3": re.compile(r"(forsmark\s*(?:3|block\s*3|g3[12]))|\bF3\b", re.I),
-            "R3": re.compile(r"(ringhals\s*(?:3|block\s*3|g3[12]))|\bR3\b", re.I),
-            "R4": re.compile(r"(ringhals\s*(?:4|block\s*4|g4[12]))|\bR4\b", re.I),
-            "O3": re.compile(r"(oskarshamn\s*(?:3|block\s*3|g3[12]))|\bO3\b", re.I),
-        }
-        unit_totals: dict[str, float] = {}
-        stamps: list[datetime] = []
-        seen_names: list[str] = []
-
-        for ts in root.iter("TimeSeries"):
-            name = (
-                ts.findtext(".//registeredResource.name")
-                or ts.findtext(".//PowerSystemResources/name")
-                or ts.findtext(".//MktPSRType/PowerSystemResources/name")
-                or ts.findtext(".//registeredResource.mRID")
-                or ""
-            ).strip()
-            if not name:
-                continue
-            if name not in seen_names and len(seen_names) < 8:
-                seen_names.append(name)
-            matched_key = next((k for k, pat in unit_patterns.items() if pat.search(name)), None)
-            if not matched_key:
-                continue
-            best_val: tuple[datetime, float] | None = None
-            for period in ts.findall("Period"):
-                p_start_txt = period.findtext("timeInterval/start", "")
-                if not p_start_txt:
-                    continue
-                p_start = _utc(p_start_txt)
-                mins = {"PT15M": 15, "PT30M": 30, "PT60M": 60, "PT1H": 60}.get(period.findtext("resolution"), 60)
-                step = timedelta(minutes=mins)
-                for pt in period.findall("Point"):
-                    pos = int(pt.findtext("position", "0"))
-                    qty = pt.findtext("quantity")
-                    if qty is None or pos < 1:
-                        continue
-                    stop = p_start + step * pos
-                    if stop <= now and (best_val is None or stop >= best_val[0]):
-                        best_val = (stop, _number(qty))
-            if best_val is not None:
-                unit_totals[matched_key] = round(unit_totals.get(matched_key, 0.0) + best_val[1], 1)
-                stamps.append(best_val[0])
-
-        if unit_totals:
-            grid_state["reactors_mw"].update(unit_totals)
-            for plant, units in PLANTS.items():
-                present = [grid_state["reactors_mw"][u] for u in units if grid_state["reactors_mw"].get(u) is not None]
-                if present:
-                    grid_state["plants_mw"][plant] = round(sum(present), 1)
-            latest = max(stamps)
-            _success("generation_units", latest, f"A73, {len(unit_totals)} reaktorer")
-            return True
-
-        ts_count = len(list(root.iter("TimeSeries")))
-        reason_txt = (root.findtext(".//Reason/text") or "").strip()
-        if reason_txt:
-            _failed("generation_units", f"A73 ({root.tag}): {reason_txt}")
-        else:
-            sample = ", ".join(seen_names[:5]) if seen_names else f"root={root.tag}, ts={ts_count}"
-            _failed("generation_units", f"A73 saknade matchande reaktorer ({sample})")
-        return False
-    except Exception as exc:
-        _failed("generation_units", f"A73 {type(exc).__name__}")
-        return False
-
-
-async def fetch_entsoe_transfer_capacity(client: httpx.AsyncClient) -> bool:
-    """Hämtar aktuell erbjuden överföringskapacitet (MW, DocumentType A61) för SE1->SE2->SE3->SE4."""
-    if not ENTSOE_API_KEY:
-        _failed("transfer_capacity", "ENTSOE_API_KEY saknas")
-        return False
-    now = _now()
-    links = [
-        ("SE1_SE2", EIC_ZONES["SE1"], EIC_ZONES["SE2"]),
-        ("SE2_SE3", EIC_ZONES["SE2"], EIC_ZONES["SE3"]),
-        ("SE3_SE4", EIC_ZONES["SE3"], EIC_ZONES["SE4"]),
-    ]
-    values: dict[str, float] = {}
-    stamps: list[datetime] = []
-    errors: list[str] = []
-
-    async def fetch_link(key: str, out_domain: str, in_domain: str) -> None:
-        params = {
-            "securityToken": ENTSOE_API_KEY,
-            "documentType": "A61",
-            "contract_MarketAgreement.type": "A01",
-            "out_Domain": out_domain,
-            "in_Domain": in_domain,
-            "periodStart": (now - timedelta(hours=2)).strftime("%Y%m%d%H00"),
-            "periodEnd": (now + timedelta(hours=2)).strftime("%Y%m%d%H00"),
-        }
-        try:
-            resp = await client.get(ENTSOE_API_URL, params=params, timeout=20.0)
-            if resp.status_code != 200:
-                errors.append(f"A61 {key} HTTP {resp.status_code}")
-                return
-            root = ET.fromstring(resp.content)
-            for el in root.iter():
-                el.tag = el.tag.rsplit("}", 1)[-1]
-            best: tuple[datetime, float] | None = None
-            for period in root.iter("Period"):
-                p_start_txt = period.findtext("timeInterval/start", "")
-                if not p_start_txt:
-                    continue
-                p_start = _utc(p_start_txt)
-                mins = {"PT15M": 15, "PT30M": 30, "PT60M": 60, "PT1H": 60}.get(period.findtext("resolution"), 60)
-                step = timedelta(minutes=mins)
-                for pt in period.findall("Point"):
-                    pos = int(pt.findtext("position", "0"))
-                    qty = pt.findtext("quantity")
-                    if qty is None or pos < 1:
-                        continue
-                    slot_start = p_start + step * (pos - 1)
-                    slot_end = slot_start + step
-                    if slot_start <= now < slot_end or (best is None and slot_end <= now):
-                        best = (slot_start, _number(qty))
-            if best is not None:
-                values[key] = round(best[1], 1)
-                stamps.append(best[0])
-        except Exception as exc:
-            errors.append(f"A61 {key} {type(exc).__name__}")
-
-    await asyncio.gather(*(fetch_link(k, o, i) for k, o, i in links))
-    if values:
-        cap = grid_state["transfer_capacity_mw"]
-        cap.update(values)
-        latest = max(stamps)
-        cap["timestamp_utc"] = latest.isoformat()
-        _success("transfer_capacity", latest, f"A61, {len(values)}/3 snitt")
-        return True
-
-    _failed("transfer_capacity", errors[0] if errors else "A61 saknar data")
     return False
 
 
@@ -1232,8 +1060,6 @@ async def grid_background_poller() -> None:
         (fetch_entsoe_generation_and_load, ("production", "consumption"), 120),
         (fetch_entsoe_crossborder, ("interconnectors",), 120),
         (fetch_entsoe_reservoirs, ("reservoirs",), 3600),
-        (fetch_entsoe_generation_units, ("generation_units",), 300),
-        (fetch_entsoe_transfer_capacity, ("transfer_capacity",), 600),
         (fetch_fingrid_frequency, ("frequency",), 20),
         (fetch_spot_prices, ("prices",), 60),
         (fetch_power_outages, ("outages",), 300),
