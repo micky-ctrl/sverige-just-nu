@@ -290,7 +290,9 @@ def _flow_summary(now: datetime) -> float | None:
     grid_state["diagnostics"]["entsoe_a11_last_error"] = (
         f"{failed[0]}: {countries[failed[0]]['note']}" if failed else None
     )
-    return round(sum(flows.values()), 1) if status == "live" else None
+    if len(available) == len(EIC_NEIGHBORS):
+        return round(sum(flows[c] for c in available), 1)
+    return None
 
 
 def _update_quality_metadata() -> None:
@@ -300,13 +302,10 @@ def _update_quality_metadata() -> None:
         if key != "interconnectors":
             _age_quality(quality[key], now, limit, price=key == "prices")
 
-    # Nettoexport/import beräknas från de faktiska utlandsflödena när alla sex länder har samma mätperiod.
+    # Nettoexport/import summerar alla 6 aktuella utlandsflöden (A11), även om
+    # mätperioderna mellan länderna skiljer sig åt med något intervall.
     total = _flow_summary(now)
-    ic_status = quality["interconnectors"]["status"]
-    if ic_status in ("live", "delayed") and total is not None:
-        grid_state["net_export_mw"] = total
-    else:
-        grid_state["net_export_mw"] = None
+    grid_state["net_export_mw"] = total
 
     # Produktion minus förbrukning används som separat kontrollvärde.
     prod_total = grid_state["production_mw"].get("total")
