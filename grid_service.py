@@ -628,20 +628,29 @@ async def fetch_entsoe_generation_units(client: httpx.AsyncClient) -> bool:
             el.tag = el.tag.rsplit("}", 1)[-1]
 
         unit_patterns = {
-            "F1": re.compile(r"forsmark.*(1|g11|g12|block\s*1)", re.I),
-            "F2": re.compile(r"forsmark.*(2|g21|g22|block\s*2)", re.I),
-            "F3": re.compile(r"forsmark.*(3|g31|g32|block\s*3)", re.I),
-            "R3": re.compile(r"ringhals.*(3|g31|g32|block\s*3)", re.I),
-            "R4": re.compile(r"ringhals.*(4|g41|g42|block\s*4)", re.I),
-            "O3": re.compile(r"oskarshamn.*(3|g31|g32|block\s*3)", re.I),
+            "F1": re.compile(r"(forsmark\s*(?:1|block\s*1|g1[12]))|\bF1\b", re.I),
+            "F2": re.compile(r"(forsmark\s*(?:2|block\s*2|g2[12]))|\bF2\b", re.I),
+            "F3": re.compile(r"(forsmark\s*(?:3|block\s*3|g3[12]))|\bF3\b", re.I),
+            "R3": re.compile(r"(ringhals\s*(?:3|block\s*3|g3[12]))|\bR3\b", re.I),
+            "R4": re.compile(r"(ringhals\s*(?:4|block\s*4|g4[12]))|\bR4\b", re.I),
+            "O3": re.compile(r"(oskarshamn\s*(?:3|block\s*3|g3[12]))|\bO3\b", re.I),
         }
         unit_totals: dict[str, float] = {}
         stamps: list[datetime] = []
+        seen_names: list[str] = []
 
         for ts in root.iter("TimeSeries"):
-            name = (ts.findtext(".//registeredResource.name") or "").strip()
+            name = (
+                ts.findtext(".//registeredResource.name")
+                or ts.findtext(".//PowerSystemResources/name")
+                or ts.findtext(".//MktPSRType/PowerSystemResources/name")
+                or ts.findtext(".//registeredResource.mRID")
+                or ""
+            ).strip()
             if not name:
                 continue
+            if name not in seen_names and len(seen_names) < 8:
+                seen_names.append(name)
             matched_key = next((k for k, pat in unit_patterns.items() if pat.search(name)), None)
             if not matched_key:
                 continue
@@ -675,7 +684,8 @@ async def fetch_entsoe_generation_units(client: httpx.AsyncClient) -> bool:
             _success("generation_units", latest, f"A73, {len(unit_totals)} reaktorer")
             return True
 
-        _failed("generation_units", "A73 saknade matchande reaktorer")
+        sample = ", ".join(seen_names[:5]) if seen_names else "inga TimeSeries-namn i XML"
+        _failed("generation_units", f"A73 saknade matchande reaktorer ({sample})")
         return False
     except Exception as exc:
         _failed("generation_units", f"A73 {type(exc).__name__}")
