@@ -1794,17 +1794,19 @@
         `;
       }).join('');
 
-      const snitt2 = Math.max(0, Math.min(7300, biddingZones.SE1.net + biddingZones.SE2.net - 1800));
-      const snitt2Pct = Math.round((snitt2 / 7300) * 100);
+     const snitt2 = balanceVerified
+        ? Math.max(0, Math.min(7300, biddingZones.SE1.net + biddingZones.SE2.net - 1800))
+        : null;
+      const snitt2Pct = snitt2 !== null ? Math.round((snitt2 / 7300) * 100) : 0;
       const priceSpread = biddingZones.SE4.priceOre - biddingZones.SE1.priceOre;
-      state.curtailmentActive = snitt2Pct >= 82 || (state.windPct >= 75 && priceSpread >= 35);
+      state.curtailmentActive = (snitt2 !== null && snitt2Pct >= 82) || (state.windPct >= 75 && priceSpread >= 35);
       const curtBadge = document.getElementById('curtailment-badge');
       if (curtBadge) {
         curtBadge.classList.toggle('hidden', !state.curtailmentActive);
       }
-      document.getElementById('snitt2-flow').textContent = formatMW(snitt2);
+      document.getElementById('snitt2-flow').textContent = snitt2 !== null ? formatMW(snitt2) : '—';
       document.getElementById('snitt2-bar').style.width = `${snitt2Pct}%`;
-      document.getElementById('snitt2-pct').textContent = `${snitt2Pct} % utnyttjad`;
+      document.getElementById('snitt2-pct').textContent = snitt2 !== null ? `${snitt2Pct} % utnyttjad` : 'Inväntar balans';
 
       const interEl = document.getElementById('interconnectors-strip');
       if (interEl) {
